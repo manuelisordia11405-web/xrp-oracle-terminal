@@ -15,11 +15,11 @@
 <header><div><h1>XRP <span>ORACLE</span> / TERMINAL</h1><div class="sub">15-minute market research · independent preview</div></div><div class="controls"><span id="feed" class="pill" role="status">OFFLINE</span><button id="off" aria-pressed="true">Off</button><button id="demo" aria-pressed="false">Demo</button><button id="live" aria-pressed="false" disabled title="Live sampling is not enabled in this preview">Live spot unavailable</button><a href="https://manuelisordia11405-web.github.io/xrp-oracle-5-desktop/">Original Oracle</a></div></header>
 <div id="banner" class="banner">Research preview · Off by default. Start Demo to see synthetic data. Live feed is unavailable here.</div>
 <section class="card market-panel" aria-labelledby="paperTitle">
-<div class="head"><h2 class="label structure-heading" id="paperTitle">XRP vs. target · paper check</h2><span class="pill">MANUAL SNAPSHOT</span></div>
-<p class="sub">Enter the target and the market app’s most recent “Now” price. This shows which side the quoted price is on, not the final result.</p>
+<div class="head"><h2 class="label structure-heading" id="paperTitle">XRP vs. target · paper check</h2><span class="pill">PRICE SNAPSHOT</span></div>
+<p class="sub">Enter the target and tap Compare prices for one Bitstamp XRP/USD snapshot, or enter the market app’s “Now” price yourself. This is personal, non-commercial paper research, not the final result.</p>
 <form id="paperForm" class="field" novalidate>
 <label for="paperTarget">Target USD</label><input id="paperTarget" inputmode="decimal" autocomplete="off" placeholder="0.7678">
-<label for="paperQuote">“Now” price USD</label><input id="paperQuote" inputmode="decimal" autocomplete="off" placeholder="0.7680">
+<label for="paperQuote">“Now” price USD (optional)</label><input id="paperQuote" inputmode="decimal" autocomplete="off" placeholder="0.7680">
 <button type="submit">Compare prices</button><button type="reset">Clear comparison</button>
 </form>
 <div class="mini"><div class="value" id="paperSide" role="status" aria-atomic="true">No comparison yet</div><div class="sub" id="paperDetail">Manual input only. Official settlement is not connected.</div></div>
@@ -98,26 +98,130 @@ $('off').onclick=()=>start('off');$('live').disabled=!LIVE_SPOT_ENABLED;$('demo'
   const money=n=>{
     const whole=n/100000000n;
     const frac=String(n%100000000n).padStart(8,'0').replace(/0+$/,'').padEnd(4,'0');
-    return '+whole+'.'+frac;
+    return '$'+whole+'.'+frac;
   };
   function show(s,d,cls=''){side.textContent=s;side.className='value'+(cls?' '+cls:'');detail.textContent=d}
-  const clear=()=>show('No comparison yet','Manual input only. Official settlement is not connected.');
-  form.addEventListener('reset',clear);
-  form.addEventListener('input',()=>{
-    show('Inputs changed','Tap Compare prices to use the numbers shown.');
-  });
-  form.addEventListener('submit',e=>{
-    e.preventDefault();
-    const t=parse(target.value),q=parse(quote.value);
-    if(t===null||q===null){
-      show('No comparison','Enter two positive USD prices with up to 8 decimal places.');
-      (t===null?target:quote).focus();
-      return;
-    }
+  let pending=null,deadline=null;
+  function stop(){
+    clearTimeout(deadline);
+    if(!pending)return;
+    const old=pending;
+    pending=null;
+    old.close();
+  }
+  const clear=()=>{stop();show('No comparison yet','Official settlement is not connected.')};
+  function showComparison(t,q,source){
     const diff=q-t;
     const summary=diff===0n?'AT TARGET':diff>0n?'UP SIDE':'DOWN SIDE';
     const gap=diff===0n?'exactly at':money(diff>0n?diff:-diff)+(diff>0n?' above':' below');
-    show(summary,money(q)+' is '+gap+' the '+money(t)+' target. Manual snapshot only, not a forecast or settlement.',diff>0n?'green':diff<0n?'red':'gold');
+    show(summary,money(q)+' is '+gap+' the '+money(t)+' target. '+source+' Not a forecast or settlement.',diff>0n?'green':diff<0n?'red':'gold');
+  }
+  function getSpot(t){
+    const channel='live_trades_xrpusd';
+    const fallback=()=>{stop();show('No fresh quote','Enter the “Now” price from your market app to compare manually.')};
+    show('Checking Bitstamp XRP/USD','Waiting up to 12 seconds for one recent trade. This is not the settlement index.');
+    let ws;
+    try{ws=new WebSocket('wss://ws.bitstamp.net')}catch{fallback();return}
+    pending=ws;
+    deadline=setTimeout(fallback,12000);
+    ws.addEventListener('open',()=>{
+      if(pending!==ws)return;
+      ws.send(JSON.stringify({event:'bts:subscribe',data:{channel}}));
+    });
+    ws.addEventListener('message',e=>{
+      if(pending!==ws)return;
+      let m;try{m=JSON.parse(e.data)}catch{return}
+      if(m?.event!=='trade'||m.channel!==channel)return;
+      const v=parse(m.data?.price_str??m.data?.price),raw=String(m.data?.microtimestamp??'');
+      if(!/^\d{16}$/.test(raw)||v===null)return;
+      const at=Math.floor(Number(raw)/1000),age=Date.now()-at;
+      if(age<0||age>12000)return;
+      stop();
+      showComparison(t,v,'Bitstamp spot trade at '+new Date(at).toISOString().slice(11,19)+' UTC.');
+    });
+    for(const ev of ['error','close'])ws.addEventListener(ev,()=>{if(pending===ws)fallback()});
+  }
+  form.addEventListener('reset',clear);
+  form.addEventListener('input',()=>{
+    stop();show('Inputs changed','Tap Compare prices to use the numbers shown.');
+  });
+  form.addEventListener('submit',e=>{
+    e.preventDefault();
+    stop();
+    const t=parse(target.value),q=parse(quote.value);
+    if(t===null||(!q&&quote.value.trim())){
+      show('No comparison','Enter a positive target and, if using a manual quote, a positive USD price with up to 8 decimal places.');
+      (t===null?target:quote).focus();
+      return;
+    }
+    if(q!==null)showComparison(t,q,'Manual snapshot.');
+    else getSpot(t);
+  });
+  el('apply').addEventListener('click',()=>{
+    const src=el('strike').value;
+    if(parse(src)!==null){target.value=src;quote.value='';clear()}
+  });
+  el('clear').addEventListener('click',()=>form.reset());
+  for(const mode of ['off','live','demo'])el(mode).addEventListener('click',()=>form.reset());
+}
+</script></body></html>+whole+'.'+frac;
+  };
+  function show(s,d,cls=''){side.textContent=s;side.className='value'+(cls?' '+cls:'');detail.textContent=d}
+  let pending=null,deadline=null;
+  function stop(){
+    clearTimeout(deadline);
+    if(!pending)return;
+    const old=pending;
+    pending=null;
+    old.close();
+  }
+  const clear=()=>{stop();show('No comparison yet','Official settlement is not connected.')};
+  function showComparison(t,q,source){
+    const diff=q-t;
+    const summary=diff===0n?'AT TARGET':diff>0n?'UP SIDE':'DOWN SIDE';
+    const gap=diff===0n?'exactly at':money(diff>0n?diff:-diff)+(diff>0n?' above':' below');
+    show(summary,money(q)+' is '+gap+' the '+money(t)+' target. '+source+' Not a forecast or settlement.',diff>0n?'green':diff<0n?'red':'gold');
+  }
+  function getSpot(t){
+    const channel='live_trades_xrpusd';
+    const fallback=()=>{stop();show('No fresh quote','Enter the “Now” price from your market app to compare manually.')};
+    show('Checking Bitstamp XRP/USD','Waiting up to 12 seconds for one recent trade. This is not the settlement index.');
+    let ws;
+    try{ws=new WebSocket('wss://ws.bitstamp.net')}catch{fallback();return}
+    pending=ws;
+    deadline=setTimeout(fallback,12000);
+    ws.addEventListener('open',()=>{
+      if(pending!==ws)return;
+      ws.send(JSON.stringify({event:'bts:subscribe',data:{channel}}));
+    });
+    ws.addEventListener('message',e=>{
+      if(pending!==ws)return;
+      let m;try{m=JSON.parse(e.data)}catch{return}
+      if(m?.event!=='trade'||m.channel!==channel)return;
+      const v=parse(m.data?.price_str??m.data?.price),raw=String(m.data?.microtimestamp??'');
+      if(!/^\d{16}$/.test(raw)||v===null)return;
+      const at=Math.floor(Number(raw)/1000),age=Date.now()-at;
+      if(age<0||age>12000)return;
+      stop();
+      showComparison(t,v,'Bitstamp spot trade at '+new Date(at).toISOString().slice(11,19)+' UTC.');
+    });
+    for(const ev of ['error','close'])ws.addEventListener(ev,()=>{if(pending===ws)fallback()});
+  }
+  form.addEventListener('reset',clear);
+  form.addEventListener('input',()=>{
+    stop();show('Inputs changed','Tap Compare prices to use the numbers shown.');
+  });
+  form.addEventListener('submit',e=>{
+    e.preventDefault();
+    stop();
+    const t=parse(target.value),q=parse(quote.value);
+    if(t===null||(!q&&quote.value.trim())){
+      show('No comparison','Enter a positive target and, if using a manual quote, a positive USD price with up to 8 decimal places.');
+      (t===null?target:quote).focus();
+      return;
+    }
+    if(q!==null)showComparison(t,q,'Manual snapshot.');
+    else getSpot(t);
   });
   el('apply').addEventListener('click',()=>{
     const src=el('strike').value;
