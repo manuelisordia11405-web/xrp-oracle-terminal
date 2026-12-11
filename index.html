@@ -23,6 +23,12 @@
 <button type="submit">Compare prices</button><button type="reset">Clear comparison</button>
 </form>
 <div class="mini"><div class="value" id="paperSide" role="status" aria-atomic="true">No comparison yet</div><div class="sub" id="paperDetail">Manual input only. Official settlement is not connected.</div></div>
+<div class="mini" style="margin-top:10px">
+<div class="label">10-minute paper checkpoint</div>
+<p class="sub">Use the exact contract close in your device’s local time. Keep this tab open and visible. The first call uses only a fresh Bitstamp trade received before the mark; it isn’t a verified settlement forecast.</p>
+<div class="field"><label for="tenClose">Round closes (device time)</label><input id="tenClose" type="datetime-local" step="1" style="width:auto"><button id="tenArm" type="button">Arm 10-minute check</button><button id="tenClear" type="button">Clear checkpoint</button></div>
+<div class="value" id="tenStatus" role="status">Not armed</div><div class="sub" id="tenDetail">Browser session only; reload clears the call.</div>
+</div>
 </section>
 <section class="card market-panel" aria-label="XRP market price and candles"><div class="label">Market price and 1-minute candles</div><p class="sub">Coinbase XRP/USD by TradingView · chart and movement only. No quotes enter the Oracle, ledger, or models.</p><div class="field"><button id="marketOpen" type="button">Load market chart</button><button id="marketClose" type="button" hidden>Close market chart</button><a href="https://www.tradingview.com/symbols/XRPUSD/?exchange=COINBASE" target="_blank" rel="noopener noreferrer">Open chart on TradingView</a></div><div class="grid3 market-summary"><div class="mini"><div class="label">XRP/USD price</div><div id="marketQuoteLabel" class="value">Unavailable</div><div class="sub">Provider prices are indicative, not Oracle-verified.</div></div><div class="mini"><div class="label">Manual target</div><div id="marketTargetLabel" class="value">—</div><div class="sub">Not an official strike.</div></div><div class="mini"><div class="label">Distance from target</div><div class="value">—</div><div class="sub">Needs a verified current price.</div></div><div class="mini"><div class="label">Research countdown</div><div id="marketCountdown" class="value">—</div><div class="sub">UTC quarter-hour, not contract expiry.</div></div></div><form id="marketTargetForm" class="field"><label for="marketTarget" class="sub">Manual target USD</label><input id="marketTarget" type="number" inputmode="decimal" min="0.00000001" step="any" placeholder="e.g. 0.8000" required><button type="submit">Set target</button><button id="marketTargetClear" type="button">Clear target</button><span id="marketTargetNote" class="sub" role="status">Only for this view; never used for predictions.</span></form><p class="sub" id="marketStatus" role="status">Not loaded · provider chart is separate from Demo.</p><div class="market-embed" id="marketEmbed" hidden></div></section><main class="workspace"><section class="stack">
 <article class="card"><div class="head"><span class="label">XRP/USD · market structure</span><span id="chartSource" class="sub">No feed selected</span></div><div class="head"><div><div id="price" class="big">—</div><div id="priceNote" class="sub">Awaiting data</div></div><div style="text-align:right"><div class="label">Research window closes in</div><div id="clock" class="value">—</div><div class="sub">Local UTC quarter-hour, not contract expiry</div></div></div><div class="track"><div id="progress"></div></div><div style="margin-top:12px" class="chart"><svg id="plot" viewBox="0 0 640 300" preserveAspectRatio="none" role="img" aria-label="XRP price history and optional manual reference"></svg></div><div id="chartHelp" class="field" role="group" aria-label="Chart data choices"><span class="sub">A manual reference is not a price feed. Open the market chart for indicative XRP prices, or use Demo to see synthetic indicators.</span><button type="button" id="mainMarketOpen">Open market chart</button><button type="button" id="mainDemoOpen">Try Demo</button></div><div class="legend"><span><i></i>XRP spot candles</span><span><i class="target"></i>Manual reference (optional)</span></div><div class="field" style="margin-top:12px"><label for="strike" class="sub">Manual reference USD</label><input id="strike" type="number" min="0" step="0.0001" placeholder="e.g. 1.8500"><button id="apply">Apply</button><button id="clear">Clear</button><span id="strikeStatus" class="sub">Not a verified Kalshi strike</span></div></article>
@@ -163,5 +169,82 @@ $('off').onclick=()=>start('off');$('live').disabled=!LIVE_SPOT_ENABLED;$('demo'
   });
   el('clear').addEventListener('click',()=>form.reset());
   for(const mode of ['off','live','demo'])el(mode).addEventListener('click',()=>form.reset());
+
+  const tenClose=el('tenClose'),tenStatus=el('tenStatus'),tenDetail=el('tenDetail');
+  let ten=null;
+  const showTen=(s,d)=>{tenStatus.textContent=s;tenDetail.textContent=d};
+  function stopTenFeed(r){
+    const ws=r.ws;r.ws=null;
+    if(ws)ws.close();
+  }
+  function finishTen(r,s,d){
+    if(ten!==r||r.done)return;
+    r.done=true;clearInterval(r.timer);stopTenFeed(r);
+    showTen(s,d);
+  }
+  const iso=ms=>new Date(ms).toISOString().slice(0,23)+'Z';
+  function tenTick(r,now){
+    if(ten!==r||r.done)return;
+    if(now>=r.cut){
+      const q=r.best;
+      const prefix='Target '+money(r.target)+' · Close '+iso(r.close)+' · Checkpoint '+iso(r.cut)+'. ';
+      if(now-r.cut>1250||document.visibilityState!=='visible'){
+        finishTen(r,'NO CALL · missed 10:00',prefix+'Checkpoint was not processed on time in a visible tab.');return;
+      }
+      if(!q||r.cut-q.event>12000||q.received>=r.cut){
+        finishTen(r,'NO CALL · no fresh trade',prefix+'No eligible Bitstamp XRP/USD trade before cutoff.');return;
+      }
+      const v=q.price>r.target?'UP':q.price<r.target?'DOWN':'NO CALL · at target';
+      finishTen(r,v+' · 10-minute paper call',prefix+'Bitstamp spot '+money(q.price)+' · Trade '+iso(q.event)+' · Received '+iso(q.received)+' · Captured '+iso(now)+'. Unscored; official settlement not connected.');
+      return;
+    }
+    if(now<r.cut-20000||r.started)return;
+    r.started=true;
+    if(document.visibilityState!=='visible')return;
+    let ws;try{ws=new WebSocket('wss://ws.bitstamp.net')}catch{return}
+    r.ws=ws;
+    const channel='live_trades_xrpusd';
+    ws.addEventListener('open',()=>{
+      if(ten===r&&r.ws===ws&&Date.now()<r.cut)ws.send(JSON.stringify({event:'bts:subscribe',data:{channel}}));
+    });
+    ws.addEventListener('message',e=>{
+      const received=Date.now();
+      if(ten!==r||r.ws!==ws||r.done||received>=r.cut||document.visibilityState!=='visible')return;
+      let m;try{m=JSON.parse(e.data)}catch{return}
+      if(m?.event!=='trade'||m.channel!==channel)return;
+      const raw=String(m.data?.microtimestamp??''),price=parse(m.data?.price_str??m.data?.price);
+      if(!/^\d{16}$/.test(raw)||price===null)return;
+      const event=Math.floor(Number(raw)/1000);
+      if(event>received||r.cut-event>12000||(r.best&&event<=r.best.event))return;
+      r.best={price,event,received};
+    });
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(ten&&!ten.done&&document.visibilityState!=='visible'){
+      ten.best=null;
+      if(Date.now()>=ten.cut)tenTick(ten,Date.now());
+    }
+  });
+  el('tenArm').addEventListener('click',()=>{
+    if(ten)return;
+    const t=parse(target.value),close=new Date(tenClose.value).getTime(),now=Date.now(),cut=close-600000;
+    if(t===null||!Number.isFinite(close)){
+      showTen('Not armed','Enter the target above and the exact round close in device time.');return;
+    }
+    if(cut<=now||close-now>900000){
+      showTen('Not armed','Arm during the first five minutes of the 15-minute round, before 10:00 remaining.');return;
+    }
+    if(document.visibilityState!=='visible')return;
+    const r={close,cut,target:t,started:false,done:false,best:null,ws:null,timer:null};
+    ten=r;el('tenArm').disabled=true;tenClose.disabled=true;
+    showTen('Armed for 10:00 remaining','Target '+money(t)+' · Checkpoint '+iso(cut)+' · Keep this tab visible.');
+    r.timer=setInterval(()=>tenTick(r,Date.now()),200);
+    tenTick(r,now);
+  });
+  el('tenClear').addEventListener('click',()=>{
+    if(ten){clearInterval(ten.timer);stopTenFeed(ten);ten=null}
+    el('tenArm').disabled=false;tenClose.disabled=false;
+    showTen('Not armed','Browser session only; reload clears the call.');
+  });
 }
 </script></body></html>
