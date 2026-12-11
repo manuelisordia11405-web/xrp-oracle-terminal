@@ -14,13 +14,23 @@ function renderClock(){
  const remaining=Math.ceil((900000-Date.now()%900000)/1000);
  stamp.textContent=Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0');
 }
-targetForm.addEventListener('submit',e=>{
- e.preventDefault();
- const n=Number(targetInput.value);
- if(!Number.isFinite(n)||n<=0){targetNote.textContent='Enter a positive target price.';return;}
+function setTarget(value){
+ const n=Number(value);
+ if(!Number.isFinite(n)||n<=0){targetNote.textContent='Enter a positive target price.';return false;}
+ targetInput.value=value;
  targetLabel.textContent='$'+n.toLocaleString('en-US',{minimumFractionDigits:4,maximumFractionDigits:8});
  targetNote.textContent='Manual target only. Never used for predictions.';
+ return true;
+}
+targetForm.addEventListener('submit',e=>{e.preventDefault();setTarget(targetInput.value);});
+document.getElementById('mainMarketOpen')?.addEventListener('click',()=>{
+ const demo=document.getElementById('demo');
+ const reference=document.getElementById('strike').value;
+ if(demo.getAttribute('aria-pressed')!=='true'&&Number(reference)>0)setTarget(reference);
+ open.click();
+ open.closest('.market-panel')?.scrollIntoView({block:'start'});
 });
+document.getElementById('mainDemoOpen')?.addEventListener('click',()=>document.getElementById('demo').click());
 document.getElementById('marketTargetClear').addEventListener('click',()=>{
  targetInput.value='';targetLabel.textContent='—';targetNote.textContent='Manual target cleared.';
 });
