@@ -17,13 +17,13 @@
 <p><a href="./footprint.html" style="color:#d1baff;font-weight:bold">Open XRP Footprint Candles</a> <span class="sub">· demo or local trades</span></p>
 <section class="card market-panel" aria-labelledby="paperTitle">
 <div class="head"><h2 class="label structure-heading" id="paperTitle">XRP Price Direction</h2><span class="pill">PRICE SNAPSHOT</span></div>
-<p class="sub">Enter your target and the market app’s “Now” price for a direction read. Or leave “Now” blank and tap Compare prices to try one Bitstamp spot trade. This shows which side of the target XRP is on, not where it will settle.</p>
+<p class="sub">Enter your target and the market app’s “Now” price for a direction read. Or tap Get fresh Bitstamp quote to clear the manual price and check one spot trade. This shows which side of the target XRP is on, not where it will settle.</p>
 <form id="paperForm" class="field" novalidate>
 <label for="paperTarget">Target USD</label><input id="paperTarget" inputmode="decimal" autocomplete="off" placeholder="0.7678">
 <label for="paperQuote">“Now” price USD (optional)</label><input id="paperQuote" inputmode="decimal" autocomplete="off" placeholder="0.7680">
-<button type="submit">Compare prices</button><button type="reset">Clear comparison</button>
+<button type="submit" id="freshQuote">Get fresh Bitstamp quote</button><button type="reset">Clear comparison</button>
 </form>
-<div class="mini"><div class="big gold" id="paperSide" role="status" aria-atomic="true">Enter a target</div><div class="sub" id="paperDetail">Settlement feed not connected.</div></div>
+<div class="mini"><div class="big gold" id="paperSide" role="status" aria-atomic="true">Enter a target</div><div class="sub" id="paperDetail">Settlement feed not connected.</div><p id="paperMismatch" class="gold" role="status" hidden></p></div>
 <div class="mini" style="margin-top:10px">
 <div class="label">10-minute paper checkpoint</div>
 <p class="sub">Use the exact contract close in your device’s local time. Keep this tab open and visible. The first call uses only a fresh Bitstamp trade received before the mark; it isn’t a verified settlement forecast.</p>
@@ -108,15 +108,34 @@ $('off').onclick=()=>start('off');$('live').disabled=!LIVE_SPOT_ENABLED;$('demo'
     return '$'+whole+'.'+frac;
   };
   function show(s,d,cls=''){side.textContent=s;side.className='big '+(cls||'gold');detail.textContent=d}
-  let pending=null,deadline=null,expires=null;
+  let pending=null,deadline=null,expires=null, expiryAction=null, expiresAt=null, activeTarget=null;
+  let ten=null;
+  const time=ms=>new Date(ms).toISOString().slice(11,19)+' UTC';
+  function updateCheckpointNote(){
+    const note=el('paperMismatch'), t=parse(target.value);
+    note.hidden=!ten||t===ten.target;
+    note.textContent=note.hidden?'':'Separate targets: the '+(ten.done?'saved':'armed')+' checkpoint uses '+money(ten.target)+
+      (t===null?'; no current target is entered.':'; this panel uses '+money(t)+'.');
+  }
   function stop(){
-    clearTimeout(deadline);clearTimeout(expires);
+    clearTimeout(deadline);clearTimeout(expires);expiryAction=null;expiresAt=null;
     if(!pending)return;
     const old=pending;
     pending=null;
     old.close();
   }
-  const clear=()=>{stop();show('Enter a target','Settlement feed not connected.')};
+  const clear=()=>{
+    stop();target.value='';quote.value='';activeTarget=null;
+    show('Enter a target','Settlement feed not connected.');updateCheckpointNote();
+  };
+  function expireAt(at,action){
+    expiresAt=at;expiryAction=action;
+    expires=setTimeout(checkExpiry,Math.max(0,at-Date.now()));
+  }
+  function checkExpiry(){
+    if(!expiryAction||Date.now()<expiresAt)return;
+    const action=expiryAction;stop();action();
+  }
   function showComparison(t,q,source){
     const diff=q-t;
     const summary=diff===0n?'AT TARGET':diff>0n?'UP SIDE':'DOWN SIDE';
@@ -144,40 +163,51 @@ $('off').onclick=()=>start('off');$('live').disabled=!LIVE_SPOT_ENABLED;$('demo'
       const at=Math.floor(Number(raw)/1000),age=Date.now()-at;
       if(age<0||age>12000)return;
       stop();
-      showComparison(t,v,'Bitstamp spot trade at '+new Date(at).toISOString().slice(11,19)+' UTC.');
-      expires=setTimeout(()=>show('Quote expired','Tap Compare prices for a new Bitstamp trade, or enter the market app’s “Now” price.'),Math.max(0,12001-age));
+      showComparison(t,v,'Bitstamp spot trade at '+time(at)+'.');
+      expireAt(at+12001,()=>show('Quote expired','Tap Get fresh Bitstamp quote for a new trade, or enter the market app’s “Now” price.'));
     });
     for(const ev of ['error','close'])ws.addEventListener(ev,()=>{if(pending===ws)fallback()});
   }
-  form.addEventListener('reset',clear);
-  form.addEventListener('input',()=>{
+  form.addEventListener('reset',e=>{e.preventDefault();clear()});
+  form.addEventListener('input',e=>{
+    const t=parse(target.value);
+    if(e.target===target&&t!==null&&t===activeTarget)return;
     stop();
-    const t=parse(target.value),q=parse(quote.value);
-    if(t!==null&&q!==null){
-      showComparison(t,q,'Manual snapshot; not updated automatically.');
-    }else if(t===null){
+    if(t!==activeTarget){
+      activeTarget=t;
+      // A manual quote belongs to the target it was entered against.
+      if(e.target!==quote)quote.value='';
+    }
+    updateCheckpointNote();
+    const q=parse(quote.value);
+    if(t===null){
       show('Enter a target','Use a positive USD target from the market app.');
-    }else if(quote.value.trim()){
+    }else if(q!==null&&e.target===quote){
+      showComparison(t,q,'Manual snapshot entered '+time(Date.now())+'; not a live quote.');
+      expireAt(Date.now()+60000,()=>{
+        quote.value='';
+        show('Manual snapshot expired','Enter the latest “Now” price or get a fresh Bitstamp quote.');
+      });
+    }else if(quote.value.trim()&&!q){
       show('Check the “Now” price','Enter a positive USD price with up to 8 decimal places.');
-    }else{
-      show('Ready to check price','Tap Compare prices for a Bitstamp price, or enter the market app’s “Now” price.');
+    }else if(!q){
+      show('Ready to check price','Enter a new “Now” price or get a fresh Bitstamp quote.');
     }
   });
   form.addEventListener('submit',e=>{
     e.preventDefault();
     stop();
-    const t=parse(target.value),q=parse(quote.value);
-    if(t===null||(!q&&quote.value.trim())){
-      show('No comparison','Enter a positive target and, if using a manual quote, a positive USD price with up to 8 decimal places.');
-      (t===null?target:quote).focus();
+    const t=parse(target.value);
+    quote.value='';activeTarget=t;updateCheckpointNote();
+    if(t===null){
+      show('Enter a target','Use a positive USD target from the market app.');
+      target.focus();
       return;
     }
-    if(q!==null)showComparison(t,q,'Manual snapshot; not updated automatically.');
-    else getSpot(t);
+    getSpot(t);
   });
 
   const tenClose=el('tenClose'),tenStatus=el('tenStatus'),tenDetail=el('tenDetail');
-  let ten=null;
   const showTen=(s,d)=>{tenStatus.textContent=s;tenDetail.textContent=d};
   function stopTenFeed(r){
     const ws=r.ws;r.ws=null;
@@ -185,7 +215,7 @@ $('off').onclick=()=>start('off');$('live').disabled=!LIVE_SPOT_ENABLED;$('demo'
   }
   function finishTen(r,s,d){
     if(ten!==r||r.done)return;
-    r.done=true;clearInterval(r.timer);stopTenFeed(r);
+    r.done=true;clearInterval(r.timer);stopTenFeed(r);updateCheckpointNote();
     showTen(s,d);
   }
   const iso=ms=>new Date(ms).toISOString().slice(0,23)+'Z';
@@ -225,7 +255,9 @@ $('off').onclick=()=>start('off');$('live').disabled=!LIVE_SPOT_ENABLED;$('demo'
       r.best={price,event,received};
     });
   }
+  globalThis.addEventListener?.('pageshow',checkExpiry);
   document.addEventListener('visibilitychange',()=>{
+    checkExpiry();
     if(ten&&!ten.done&&document.visibilityState!=='visible'){
       ten.best=null;
       if(Date.now()>=ten.cut)tenTick(ten,Date.now());
@@ -242,7 +274,7 @@ $('off').onclick=()=>start('off');$('live').disabled=!LIVE_SPOT_ENABLED;$('demo'
     }
     if(document.visibilityState!=='visible')return;
     const r={close,cut,target:t,started:false,done:false,best:null,ws:null,timer:null};
-    ten=r;el('tenArm').disabled=true;tenClose.disabled=true;
+    ten=r;updateCheckpointNote();el('tenArm').disabled=true;tenClose.disabled=true;
     showTen('Armed for 10:00 remaining','Target '+money(t)+' · Checkpoint '+iso(cut)+' · Keep this tab visible.');
     r.timer=setInterval(()=>tenTick(r,Date.now()),200);
     tenTick(r,now);
@@ -250,7 +282,7 @@ $('off').onclick=()=>start('off');$('live').disabled=!LIVE_SPOT_ENABLED;$('demo'
   el('tenClear').addEventListener('click',()=>{
     if(ten){clearInterval(ten.timer);stopTenFeed(ten);ten=null}
     el('tenArm').disabled=false;tenClose.disabled=false;
-    showTen('Not armed','Browser session only; reload clears the call.');
+    updateCheckpointNote();showTen('Not armed','Browser session only; reload clears the call.');
   });
 }
 </script></body></html>
