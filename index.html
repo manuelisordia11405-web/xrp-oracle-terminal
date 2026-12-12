@@ -16,14 +16,14 @@
 <div id="banner" class="banner">Research preview · Off by default. Start Demo to see synthetic data. Live feed is unavailable here.</div>
 <p><a href="./footprint.html" style="color:#d1baff;font-weight:bold">Open XRP Footprint Candles</a> <span class="sub">· demo or local trades</span></p>
 <section class="card market-panel" aria-labelledby="paperTitle">
-<div class="head"><h2 class="label structure-heading" id="paperTitle">XRP vs. target · paper check</h2><span class="pill">PRICE SNAPSHOT</span></div>
-<p class="sub">Enter the target and tap Compare prices for one Bitstamp XRP/USD snapshot, or enter the market app’s “Now” price yourself. This is personal, non-commercial paper research, not the final result.</p>
+<div class="head"><h2 class="label structure-heading" id="paperTitle">XRP Price Direction</h2><span class="pill">PRICE SNAPSHOT</span></div>
+<p class="sub">Enter your target and the market app’s “Now” price for a direction read. Or leave “Now” blank and tap Compare prices to try one Bitstamp spot trade. This shows which side of the target XRP is on, not where it will settle.</p>
 <form id="paperForm" class="field" novalidate>
 <label for="paperTarget">Target USD</label><input id="paperTarget" inputmode="decimal" autocomplete="off" placeholder="0.7678">
 <label for="paperQuote">“Now” price USD (optional)</label><input id="paperQuote" inputmode="decimal" autocomplete="off" placeholder="0.7680">
 <button type="submit">Compare prices</button><button type="reset">Clear comparison</button>
 </form>
-<div class="mini"><div class="value" id="paperSide" role="status" aria-atomic="true">No comparison yet</div><div class="sub" id="paperDetail">Manual input only. Official settlement is not connected.</div></div>
+<div class="mini"><div class="big gold" id="paperSide" role="status" aria-atomic="true">Enter a target</div><div class="sub" id="paperDetail">Settlement feed not connected.</div></div>
 <div class="mini" style="margin-top:10px">
 <div class="label">10-minute paper checkpoint</div>
 <p class="sub">Use the exact contract close in your device’s local time. Keep this tab open and visible. The first call uses only a fresh Bitstamp trade received before the mark; it isn’t a verified settlement forecast.</p>
@@ -45,7 +45,7 @@
 <article class="card"><div class="head"><span class="label">Observed market activity</span><span id="flowStatus" class="sub">Unavailable</span></div><div class="grid2"><div class="mini"><span class="label">Executed trade volume · sampled</span><div class="row"><span id="buy" class="green">Buy —</span><span id="sell" class="red">Sell —</span></div><div class="flow"><i id="buyBar"></i><b id="sellBar"></b></div><div id="flowNote" class="sub">No eligible trades</div></div><div class="mini"><span class="label">Resting liquidity · top 5 levels</span><div class="row"><span id="bdepth" class="green">Bid —</span><span id="adepth" class="red">Ask —</span></div><div class="flow"><i id="bidBar"></i><b id="askBar"></b></div><div id="depthNote" class="sub">Snapshot, not executed volume</div></div></div><div class="grid3" style="margin-top:10px"><div class="mini"><div class="label">5m spot return</div><div id="momentum" class="value">—</div></div><div class="mini"><div class="label">Recent 1m range</div><div id="volatility" class="value">—</div></div><div class="mini"><div class="label">Pressure acceleration</div><div class="value">—</div><div class="sub">Needs validated continuous feed</div></div></div></article>
 <article class="card"><div class="head"><span class="label">Order book · Coinbase spot</span><span id="bookStatus" class="sub">Unavailable</span></div><div class="grid2"><div><table class="table"><thead><tr><th>Bid USD</th><th>XRP size</th></tr></thead><tbody id="bids"></tbody></table></div><div><table class="table"><thead><tr><th>Ask USD</th><th>XRP size</th></tr></thead><tbody id="asks"></tbody></table></div></div><div class="sub" id="bookNote">Displayed orders can change or disappear without a trade.</div></article>
 </section><section class="stack">
-<div class="grid2 signal-pair"><article class="card"><div class="label">Settlement confidence</div><div class="meter"><svg viewBox="0 0 190 130" aria-hidden="true"><path d="M15 112 A80 80 0 0 1 175 112" stroke="#302642" stroke-width="12" stroke-linecap="round" fill="none"/></svg><div class="meterText"><strong>—</strong><span class="sub">Not calibrated</span></div></div><div class="row"><span>Model UP / DOWN</span><b>— / —</b></div><div class="row"><span>Market midpoint</span><b>—</b></div></article><article class="card"><div class="label">Research status</div><div class="big gold" style="margin:14px 0">NO SIGNAL</div><div class="notice">No validated contract, calibrated model, or server ledger connected.</div><div class="row"><span>Spot vs. reference</span><b id="side">—</b></div><div class="row"><span>Distance</span><b id="distance">—</b></div><div class="sub">A spot-side observation is not a settlement prediction.</div></article></div>
+<details class="card"><summary>Settlement and research status</summary><p class="sub">Verified settlement predictions aren’t available. The price direction above is separate from this research panel.</p><div class="row"><span>Research chart vs. reference</span><b id="side">—</b></div><div class="row"><span>Distance</span><b id="distance">—</b></div></details>
 <article class="card"><div class="head"><span class="label">Independent research engines</span><span class="sub">Not validated</span></div><div class="grid2"><div class="mini"><div class="label">Target touch</div><div class="value">—</div><div class="sub">Probability of reaching reference</div></div><div class="mini"><div class="label">Flip / reversal risk</div><div class="value">—</div><div class="sub">Separate event definition required</div></div><div class="mini"><div class="label">Sustained crossing</div><div class="value">—</div><div class="sub">Duration-based event</div></div><div class="mini"><div class="label">Projected settlement</div><div class="value">—</div><div class="sub">Calibrated index range pending</div></div></div></article>
 <article class="card sources"><div class="head"><span class="label">Multi-exchange telemetry</span><span class="sub">Independent spot feeds</span></div><div class="row"><span>Coinbase XRP/USD</span><b id="cb">Not connected · no sample</b></div><div class="row"><span>Kraken XRP/USD</span><b>Not connected · no sample</b></div><div class="row"><span>Bitstamp XRP/USD</span><b>Not connected · no sample</b></div><div class="row"><span>Composite price</span><b>Unavailable · no verified venues</b></div><div class="row"><span>Kalshi contract / quote</span><b>Not connected · no sample</b></div></article>
 <article class="card"><div class="head"><span class="label">Initial call · immutable research ledger</span><span class="gold">NOT CONNECTED</span></div><div class="mini"><div class="value">No scored forecast</div><div class="sub">Server-side timestamp and exact contract required. This preview never records a scored prediction.</div></div><div class="mini" style="margin-top:10px"><div class="label">Private ledger export · optional</div><p class="sub">Inspect checkpoint metadata on this device. An imported file isn’t proof of a live server connection.</p><div class="field"><label for="ledgerFile" class="sub">Local JSON</label><input id="ledgerFile" type="file" accept=".json,application/json" style="max-width:100%;min-width:0"><button id="ledgerClear" type="button" disabled>Clear file</button></div><p id="ledgerImportStatus" class="sub" role="status">No file loaded. Nothing is uploaded or scored.</p><div id="ledgerImportDetails" class="stack"></div></div><div class="head" style="margin-top:13px"><span class="label">Local session activity</span><span class="sub">Not a permanent ledger</span></div><div id="events" class="log sub" aria-live="polite">Select a data mode to start.</div></article>
@@ -107,16 +107,16 @@ $('off').onclick=()=>start('off');$('live').disabled=!LIVE_SPOT_ENABLED;$('demo'
     const frac=String(n%100000000n).padStart(8,'0').replace(/0+$/,'').padEnd(4,'0');
     return '$'+whole+'.'+frac;
   };
-  function show(s,d,cls=''){side.textContent=s;side.className='value'+(cls?' '+cls:'');detail.textContent=d}
-  let pending=null,deadline=null;
+  function show(s,d,cls=''){side.textContent=s;side.className='big '+(cls||'gold');detail.textContent=d}
+  let pending=null,deadline=null,expires=null;
   function stop(){
-    clearTimeout(deadline);
+    clearTimeout(deadline);clearTimeout(expires);
     if(!pending)return;
     const old=pending;
     pending=null;
     old.close();
   }
-  const clear=()=>{stop();show('No comparison yet','Official settlement is not connected.')};
+  const clear=()=>{stop();show('Enter a target','Settlement feed not connected.')};
   function showComparison(t,q,source){
     const diff=q-t;
     const summary=diff===0n?'AT TARGET':diff>0n?'UP SIDE':'DOWN SIDE';
@@ -145,12 +145,23 @@ $('off').onclick=()=>start('off');$('live').disabled=!LIVE_SPOT_ENABLED;$('demo'
       if(age<0||age>12000)return;
       stop();
       showComparison(t,v,'Bitstamp spot trade at '+new Date(at).toISOString().slice(11,19)+' UTC.');
+      expires=setTimeout(()=>show('Quote expired','Tap Compare prices for a new Bitstamp trade, or enter the market app’s “Now” price.'),Math.max(0,12001-age));
     });
     for(const ev of ['error','close'])ws.addEventListener(ev,()=>{if(pending===ws)fallback()});
   }
   form.addEventListener('reset',clear);
   form.addEventListener('input',()=>{
-    stop();show('Inputs changed','Tap Compare prices to use the numbers shown.');
+    stop();
+    const t=parse(target.value),q=parse(quote.value);
+    if(t!==null&&q!==null){
+      showComparison(t,q,'Manual snapshot; not updated automatically.');
+    }else if(t===null){
+      show('Enter a target','Use a positive USD target from the market app.');
+    }else if(quote.value.trim()){
+      show('Check the “Now” price','Enter a positive USD price with up to 8 decimal places.');
+    }else{
+      show('Ready to check price','Tap Compare prices for a Bitstamp price, or enter the market app’s “Now” price.');
+    }
   });
   form.addEventListener('submit',e=>{
     e.preventDefault();
@@ -161,15 +172,9 @@ $('off').onclick=()=>start('off');$('live').disabled=!LIVE_SPOT_ENABLED;$('demo'
       (t===null?target:quote).focus();
       return;
     }
-    if(q!==null)showComparison(t,q,'Manual snapshot.');
+    if(q!==null)showComparison(t,q,'Manual snapshot; not updated automatically.');
     else getSpot(t);
   });
-  el('apply').addEventListener('click',()=>{
-    const src=el('strike').value;
-    if(parse(src)!==null){target.value=src;quote.value='';clear()}
-  });
-  el('clear').addEventListener('click',()=>form.reset());
-  for(const mode of ['off','live','demo'])el(mode).addEventListener('click',()=>form.reset());
 
   const tenClose=el('tenClose'),tenStatus=el('tenStatus'),tenDetail=el('tenDetail');
   let ten=null;
