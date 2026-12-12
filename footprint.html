@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XRP Oracle · Footprint chart</title><link rel="stylesheet" href="footprint.css">
+<style>:root{color-scheme:dark}body{margin:1.3rem auto;padding:0 .65rem;max-width:42rem;background:#100c19;color:#f1eafa;font:16px system-ui,sans-serif}a{color:#c9b5ff}button,input{font:inherit;max-width:100%}.source{color:#e9d1ab}</style>
+<main><a href="./">Back to XRP Oracle</a>
+<p id="source" class="source" role="status">Demo only · simulated XRP trades, not live prices.</p>
+<label for="file">Open trade JSON locally:</label> <input id="file" type="file" accept=".json,application/json">
+<p>Use trade data you have permission to use. Nothing is uploaded. Expected JSON: an array of trades with <code>event</code> (Unix milliseconds), <code>price</code>, <code>qty</code> and <code>side</code> (<code>buy</code> or <code>sell</code>, the aggressor).</p>
+<section class="footprint" aria-labelledby="fp-title" id="footprint">
+<h2 id="fp-title">XRP Footprint Candles</h2>
+<p class="fp-help">Tap a one-minute candle. Its price rows show XRP sold and bought by aggressive traders, grouped in $0.0001 steps. Empty minutes are not filled in.</p>
+<div data-candles aria-label="One-minute candlesticks"></div>
+<p data-range class="fp-help"></p><p data-summary></p>
+<div class="fp-rows" tabindex="0" aria-label="Executed volume by price"><table><thead><tr><th scope="col">Sell XRP</th><th scope="col">Price</th><th scope="col">Buy XRP</th></tr></thead><tbody data-levels></tbody></table></div>
+</section>
+</main><script type="module">
+import {makeFootprint,mountFootprint} from './footprint.mjs';
+const $=id=>document.getElementById(id), render=mountFootprint($('footprint'));
+const at=Date.UTC(2026,11,11,18,0), now=at+719000;
+const demo=Array.from({length:144},(_,i)=>{
+ const candle=Math.floor(i/12), j=i%12, base=[.772,.7723,.7729,.7732,.7728,.7718,.7715,.7715,.7716,.7722,.7726,.7724][candle];
+ return {event:at+candle*60000+j*4700,price:base+((j*7)%9-4)*.000035,qty:Math.round(12+i%13*18+(candle===7&&j%3!==0?250:0)),side:(j%3===0||candle%4===0)?'buy':'sell'};
+});
+render(makeFootprint(demo,now,at));
+let sequence=0;
+$('file').onchange=async()=>{
+ const mine=++sequence, f=$('file').files[0];if(!f)return;
+ try{
+  if(f.size>5e6)throw Error();
+  const rows=JSON.parse(await f.text());if(mine!==sequence)return;
+  if(!Array.isArray(rows)||!rows.length||rows.length>50000||rows.some(t=>!t||!Number.isSafeInteger(t.event)||t.event<=0||t.event>8640000000000000||!Number.isFinite(t.price)||t.price<=0||!Number.isFinite(t.qty)||t.qty<=0||!['buy','sell'].includes(t.side)))throw Error();
+  const [start,end]=rows.reduce(([a,b],t)=>[Math.min(a,t.event),Math.max(b,t.event)],[Infinity,0]);
+  render(makeFootprint(rows,end,start));
+  $('source').textContent='Local file · last 12 recorded minutes · not live';
+ }catch{if(mine===sequence){render([]);$('source').textContent='Could not read trade JSON. Choose a valid file under 5 MB.';}}
+};
+</script></html>

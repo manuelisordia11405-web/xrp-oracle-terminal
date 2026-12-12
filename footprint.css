@@ -1,0 +1,8 @@
+.footprint{color:#f1eafa;background:#1a1426;border:1px solid #544563;border-radius:.7rem;padding:1rem;margin:1rem 0;min-width:0}
+.footprint h2{font-size:1.15rem;margin:0 0 .35rem}.footprint p{margin:.45rem 0}.footprint .fp-help{color:#cdbfd9}
+.footprint [data-candles]{display:grid;grid-template-columns:repeat(var(--count,1),minmax(22px,1fr));gap:2px;overflow:auto;background:#100c19;border-radius:.4rem;min-height:8rem;padding:3px}
+.footprint [data-candles] button{display:block;min-width:0;width:100%;padding:0;margin:0;border:1px solid transparent;border-radius:.3rem;background:transparent;cursor:pointer}
+.footprint [data-candles] button[aria-pressed=true]{border-color:#bca0ff;background:#281e3b}.footprint button:focus-visible{outline:2px solid #e8d8ff;outline-offset:-2px}
+.footprint svg{width:100%;height:128px;display:block}.footprint [data-range],.footprint table{font-variant-numeric:tabular-nums}
+.footprint .fp-rows{max-height:16rem;overflow:auto}.footprint table{border-collapse:collapse;width:100%;text-align:center}.footprint th,.footprint td{padding:.4rem .2rem;border-bottom:1px solid #392f44}
+.footprint th:first-child,.footprint td:first-child{color:#ff9baa}.footprint th:last-child,.footprint td:last-child{color:#80eaca}.footprint td.dominant{background:#2c2238;font-weight:bold}
