@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>XRP Oracle | Target and market sources</title>
+<style>
+:root{color-scheme:dark;background:#100c19;color:#f1eafa;font:16px system-ui,sans-serif}body{max-width:45rem;margin:1.4rem auto;padding:0 1rem;line-height:1.45}h1{font-size:1.55rem}h2{font-size:1.12rem;margin-top:0}a{color:#c9b0ff}section{border:1px solid #52435f;border-radius:.55rem;background:#1a1426;padding:1rem;margin:1rem 0}button{font:inherit;border:1px solid #b699e8;background:#2c2044;color:#fff;padding:.6rem .8rem;border-radius:.4rem;min-height:44px}button:focus-visible,a:focus-visible{outline:2px solid #e9d9ff;outline-offset:3px}button:disabled{opacity:.6}.quiet{color:#ccbcd9}li{padding:.3rem 0}#result{font-weight:700;color:#e6d0ff}#result[data-side="UP"]{color:#6ceec0}#result[data-side="DOWN"]{color:#ffa2ad}
+</style></head><body><main>
+<a href="./">Back to XRP Oracle</a>
+<h1>Market Target &amp; 20 XRP Sources</h1>
+<section><h2>1. Verify your settlement target</h2>
+<p>Copy the target from the exact market in your app. Match the platform, XRP, 15-minute round, and closing time before comparing prices. An exchange candle or a target from another app cannot replace it.</p>
+<p><a href="./#paperTitle">Enter the verified target in the Oracle</a> · <a href="https://docs.kalshi.com/api-reference/market/get-market">Kalshi market lookup documentation</a></p>
+</section>
+<section aria-labelledby="watch-title"><h2 id="watch-title">2. Check the prior 15-minute range</h2>
+<p>Checks closed XRP/USD candles directly from Bitstamp. A break below the previous low followed by a close back inside is an UP watch; a break above the previous high followed by a close back inside is a DOWN watch.</p>
+<button type="button" id="run">Check Bitstamp range</button>
+<div role="status" aria-live="polite" aria-atomic="true"><p id="result">Not checked yet.</p><p id="detail" class="quiet"></p></div>
+<p class="quiet">A range watch is separate from price versus the contract target. It is not a settlement prediction or a confidence score. The browser requests data only when you tap the button; no quotes are saved or uploaded.</p>
+</section>
+<section><h2>3. Know which source answers which question</h2>
+<h3>Contract and index</h3>
+<ol>
+<li><a href="https://docs.kalshi.com/api-reference/market/get-market">Kalshi</a> · exact contract details by ticker; match the close and strike.</li>
+<li><a href="https://www.cfbenchmarks.com/data/indices/XRPUSD_RTI">CF Benchmarks</a> · XRP/USD index context; the contract’s rules say how it settles.</li>
+<li><a href="https://polymarket.com/event/xrp-updown-15m-1789827300">Polymarket</a> · example XRP round rules; it is a different contract with its own price source.</li>
+<li><a href="https://docs.chain.link/data-streams">Chainlink</a> · read about the price stream used in applicable market rules, not the strike.</li>
+</ol>
+<h3>Direct exchange data</h3>
+<ol start="5">
+<li><a href="https://www.bitstamp.net/api/">Bitstamp</a> · XRP/USD trades and closed candles; the only provider queried by this range check.</li>
+<li><a href="https://docs.kraken.com/api-reference/market-data/get-ohlc-data">Kraken</a> · XRP/USD candle cross-check; its last OHLC row is still open.</li>
+<li><a href="https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles">Coinbase</a> · exchange-specific candles; not a settlement feed.</li>
+<li><a href="https://developer.gemini.com/rest/market-data">Gemini</a> · market-data cross-check; verify the pair and its activity first.</li>
+<li><a href="https://docs.bitfinex.com/reference/rest-public-candles">Bitfinex</a> · exchange candles; check the pair and timestamp.</li>
+<li><a href="https://developers.binance.com/en/docs/catalog/core-trading-spot-trading/api/rest-api/market">Binance</a> · spot market context; XRP/USDT must not be substituted for XRP/USD.</li>
+<li><a href="https://bybit-exchange.github.io/docs/v5/market/kline">Bybit</a> · distinguish spot from perpetual candles and USD from stablecoins.</li>
+<li><a href="https://www.okx.com/docs-v5/en/">OKX</a> · order book and candles; distinguish instruments before comparing them.</li>
+</ol>
+<h3>Charts, derivatives and broader context</h3>
+<ol start="13">
+<li><a href="https://www.tradingview.com/symbols/XRPUSD/">TradingView</a> · visual candles; check selected exchange and bar close.</li>
+<li><a href="https://www.coingecko.com/en/coins/xrp">CoinGecko</a> · aggregate price and markets, not one execution.</li>
+<li><a href="https://coinmarketcap.com/currencies/xrp/">CoinMarketCap</a> · aggregate price and volume context, not a strike.</li>
+<li><a href="https://docs.coinmetrics.io/getting-started">Coin Metrics</a> · reference data and historical context; check cadence and access.</li>
+<li><a href="https://www.coinglass.com/open-interest/XRP">CoinGlass</a> · futures open interest; positioning, not a directional vote.</li>
+<li><a href="https://www.cmegroup.com/markets/cryptocurrencies/xrp/xrp">CME Group</a> · XRP futures context; futures and spot can differ.</li>
+<li><a href="https://userguide.cryptoquant.com/api/xrp-market-data">CryptoQuant</a> · XRP market metrics; its API requires access.</li>
+<li><a href="https://xrpl.org/docs/concepts/tokens/decentralized-exchange">XRPL</a> · on-chain exchange structure; not a live contract target source.</li>
+</ol>
+<p class="quiet">These are research references, not 20 connected feeds. The Oracle does not average them or use them to manufacture confidence.</p>
+</section>
+</main><script type="module">
+import {getRange,rangeSummary} from './target-range.mjs';
+const btn=document.querySelector('#run'), result=document.querySelector('#result'), detail=document.querySelector('#detail');
+const stamp=s=>new Date(s*1000).toISOString().slice(11,19)+' UTC';
+btn.onclick=async()=>{
+ btn.disabled=true;result.dataset.side='';result.textContent='Checking closed Bitstamp candles…';detail.textContent='';
+ const controller=new AbortController(), deadline=setTimeout(()=>controller.abort(),8000);
+ try{
+  const x=await getRange({signal:controller.signal});
+  result.dataset.side=x.state;result.textContent=rangeSummary(x);
+  detail.textContent=x.prior?'Prior range: $'+x.prior.lo.toFixed(5)+' to $'+x.prior.hi.toFixed(5)+
+   ' ('+stamp(x.prior.at)+' to '+stamp(x.round)+'). '+(x.at?'Observation candle closed '+stamp(x.at)+'. ':'')+
+   'Checked '+stamp(x.asOf)+'.':x.reason;
+ }catch{result.textContent='Bitstamp candles unavailable';detail.textContent='No prior-range watch was issued. Try again.';}
+ finally{clearTimeout(deadline);btn.disabled=false;}
+};
+</script></body></html>
