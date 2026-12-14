@@ -13,6 +13,13 @@ button{background:#422762;margin-top:.75rem;cursor:pointer;font-weight:650}butto
 </style></head><body><main>
 <h1>XRP Oracle Analyst</h1>
 <p>Manual inputs only. No live feeds, official verification, betting signal, or saved data. Optional speech uses a device voice when available. Trade prices are not settlement prices.</p>
+<section aria-labelledby="quickHeading"><h2 id="quickHeading">Quick entry</h2>
+<p>Enter the target and the price you just observed. The next Arizona quarter-hour is selected automatically. No live feeds or official settlement verification.</p>
+<div class="grid"><label>Target (USD)<input id="quickTarget" type="text" inputmode="decimal" autocomplete="off" placeholder="0.7855"></label><label>Observed price (USD)<input id="quickSpot" type="text" inputmode="decimal" autocomplete="off"></label></div>
+<label class="check"><input id="quickFresh" type="checkbox"> I just observed this price (source timestamp is not independently verified).</label>
+<button id="quickStart" type="button">Pin round and record price</button> <button id="quickUpdate" type="button">Update observed price</button>
+<p id="quickResult" role="status">No quick entry recorded.</p></section>
+<details><summary>Advanced manual round and price controls</summary>
 <section><h2>1. Pin the round</h2>
 <div class="grid">
 <label>Target (USD, up to four decimals)<input id="target" type="text" inputmode="decimal" autocomplete="off" placeholder="0.7855"></label>
@@ -35,7 +42,7 @@ button{background:#422762;margin-top:.75rem;cursor:pointer;font-weight:650}butto
 <label>Comparison source age (seconds, optional)<input id="comparisonAge" type="number" min="0" step="1" max="3600"></label>
 </div><button id="saveComparison" type="button">Record comparison spot</button>
 <p id="quoteResult" role="status"></p>
-</section>
+</section></details>
 <section aria-labelledby="analystHeading">
 <h2 id="analystHeading">Rule-based analyst</h2>
 <p>Fresh prices recorded from the same named venue build a small local price history. Other observations below are optional. Enter only information you can use and verify yourself. The Analyst does not fetch it, predict settlement, or accept percentages as confidence.</p>
@@ -394,8 +401,8 @@ $("pin").addEventListener("click",()=>{
   $("pinResult").textContent="Pinned "+fmt(target)+", closes "+new Date(close).toISOString()+". Check against the exact contract.";
   update();
 });
-function record(which){
-  const now=Date.now(),value=price($(which).value),source=$(which+"Source").value.trim();
+function record(which,now=Date.now()){
+  const value=price($(which).value),source=$(which+"Source").value.trim();
   if(!pinned || now<pinned.close-ROUND || now>=pinned.close) {
     $("quoteResult").textContent="Pin an active round before recording prices.";update(now);return;
   }
@@ -410,6 +417,36 @@ function record(which){
   }
   $("quoteResult").textContent="Recorded "+which+" spot at "+new Date(now).toISOString()+".";update(now);
 }
+function quickEntry(start,now=Date.now()){
+ const target=price($("quickTarget").value,4),value=price($("quickSpot").value);
+ const close=Math.floor(now/ROUND)*ROUND+ROUND;
+ const fresh=$("quickFresh").checked;
+ const result=$("quickResult");
+ if(target===null||value===null){result.textContent="Enter a valid target and observed price.";return;}
+ if(!start&&(!pinned||pinned.close!==close||pinned.target!==target)){
+  result.textContent="New round or changed target: pin the round again before updating.";return;
+ }
+ if(start){
+  if(pinned&&pinned.close===close&&pinned.target===target){
+   result.textContent="Same round already pinned. Use Update observed price to keep its history.";return;
+  }
+  clearRound();
+  $("target").value=$("quickTarget").value;
+  $("zone").value="az";
+  $("close").value=new Date(close-7*3600000).toISOString().slice(0,16);
+  $("ticker").value="";
+  pinned={target,close,ticker:""};
+  $("pinResult").textContent="Pinned "+fmt(target)+", closes "+new Date(close).toISOString()+". Contract identity unverified.";
+ }
+ $("primary").value=$("quickSpot").value;
+ $("primarySource").value="User-reported manual observation";
+ $("primaryAge").value=fresh?"0":"";
+ record("primary",now);
+ $("quickFresh").checked=false;
+ result.textContent="Recorded "+fmt(value)+" for "+fmt(target)+" target; close "+new Date(close-7*3600000).toISOString().slice(11,16)+" Arizona. "+(fresh?"Observation time user-attested, not an exchange timestamp.":"Source time unknown; excluded from fresh analysis.");
+}
+$("quickStart").addEventListener("click",()=>quickEntry(true));
+$("quickUpdate").addEventListener("click",()=>quickEntry(false));
 $("savePrimary").addEventListener("click",()=>record("primary"));
 $("saveComparison").addEventListener("click",()=>record("comparison"));
 for(const id of reportIds)$(id).addEventListener("input",()=>update());
