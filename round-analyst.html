@@ -40,7 +40,9 @@ button{background:#422762;margin-top:.75rem;cursor:pointer;font-weight:650}butto
 <h2 id="analystHeading">Rule-based analyst</h2>
 <p>Fresh prices recorded from the same named venue build a small local price history. Other observations below are optional. Enter only information you can use and verify yourself. The Analyst does not fetch it, predict settlement, or accept percentages as confidence.</p>
 <details><summary>Optional observations: pressure, average and range</summary>
-<p>Use numbers you actually observed. Leave the row blank if the measurement or time is unknown. Recording replaces the previous optional observations.</p>
+<p>Use numbers you actually observed. Leave a row blank if the measurement or time is unknown. For change alerts, label the source and confirm the new and previous snapshots use the same venues, time window and method.</p>
+<label>Observation source and method<input id="methodLabel" type="text" maxlength="100" autocomplete="off" placeholder="e.g. licensed venue and same sample window"></label>
+<label class="check"><input id="methodComparable" type="checkbox"> These snapshots use the same sources, method and window.</label>
 <div class="grid">
 <label>Buyer-initiated executed XRP<input id="buy" type="number" min="0" step="any"></label>
 <label>Seller-initiated executed XRP<input id="sell" type="number" min="0" step="any"></label>
@@ -61,7 +63,7 @@ button{background:#422762;margin-top:.75rem;cursor:pointer;font-weight:650}butto
 <div class="grid" aria-label="Four Analyst questions">
 <div><h3>What’s happening now?</h3><p class="warn" id="analystHeadline" role="status"></p><p id="currentStory"></p></div>
 <div><h3>What might explain it?</h3><p id="analystWhy"></p></div>
-<div><h3>What warnings are developing?</h3><ul id="analystWarnings"></ul></div>
+<div><h3>What warnings are developing?</h3><ul id="analystWarnings"></ul><p id="developmentEmpty">No comparable change established yet.</p><ul id="analystChanges"></ul></div>
 <div><h3>What is missing or conflicting?</h3><p id="analystMissingLead"></p></div>
 </div><details><summary>Recorded observations</summary><ul id="analystNotes"></ul></details>
 <details id="missingDetail"><summary id="missingSummary">Missing indicator context</summary><ul id="analystMissing"></ul></details>
@@ -243,8 +245,9 @@ function evaluate(round, quotes, official, now) {
 // Browser entry point.
 const $=id=>document.getElementById(id);
 let pinned=null,quotes={},history=[],advanced={},heard="",lastSpeech=0;
+let comparablePrior=null,changes=[],priorConflicts=[],conflictChange=null;
 let speechOptedIn=false;
-const analystIds=["buy","sell","pressureSamples","pressureAge","rolling","rollingAge","rangeLow","rangeHigh","breakSide","rangeAge","pressureComplete","rollingComplete","rangeComplete"];
+const analystIds=["methodLabel","methodComparable","buy","sell","pressureSamples","pressureAge","rolling","rollingAge","rangeLow","rangeHigh","breakSide","rangeAge","pressureComplete","rollingComplete","rangeComplete"];
 function observedAt(id,now) {
  const s=$(id).value.trim();
  if(!/^\d{1,4}$/.test(s)||Number(s)>3600)return null;
@@ -265,6 +268,28 @@ function speak(text,force=false){
  window.speechSynthesis.cancel();window.speechSynthesis.speak(u);lastSpeech=Date.now();
  $("speechStatus").textContent="Spoken with a local device voice.";
 }
+const stamp=t=>new Date(t).toISOString().slice(11,19)+" UTC";
+function compareSnapshots(old,next,target,now){
+ if(!old || !next || !old.method || !next.method || old.method!==next.method || !old.comparable || !next.comparable)return [];
+ const output=[];
+ const timeOK=(a,b)=>Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&b>a&&b-a<=60000;
+ const validFlow=x=>x?.complete===true&&Number.isSafeInteger(x.observedAt)&&Number.isInteger(x.samples)&&x.samples>=10&&Number.isFinite(x.buy)&&x.buy>=0&&Number.isFinite(x.sell)&&x.sell>=0&&x.buy+x.sell>0;
+ const a=old.pressure,b=next.pressure;
+ if(validFlow(a)&&validFlow(b)&&timeOK(a.observedAt,b.observedAt)){
+  const then=a.sell/(a.buy+a.sell),later=b.sell/(b.buy+b.sell);
+  if(then>=.6&&then-later>=.099999999){
+   output.push({type:"PRESSURE_WEAKENING",at:now,text:"Developing caution · Selling pressure weakened in the entered samples: "+Math.round(then*100)+"% ("+a.samples+" trades at "+stamp(a.observedAt)+") → "+Math.round(later*100)+"% ("+b.samples+" trades at "+stamp(b.observedAt)+"). A smaller seller share does not imply an upward reversal."});
+  }
+ }
+ const aR=old.rolling,bR=next.rolling;
+ const rGood=r=>r?.samples===60&&r.seconds===60&&Number.isFinite(r.price)&&r.price>0&&Number.isSafeInteger(r.observedAt);
+ if(rGood(aR)&&rGood(bR)&&timeOK(aR.observedAt,bR.observedAt)&&target>0){
+  const gA=aR.price-target,gB=bR.price-target,evidence="$"+aR.price.toFixed(6)+" ("+stamp(aR.observedAt)+") → $"+bR.price.toFixed(6)+" ("+stamp(bR.observedAt)+")";
+  if(Math.sign(gA)!==Math.sign(gB))output.push({type:"PROXY_CROSS_EVENT",at:now,text:"Observed event · The entered 60-second proxy reached or crossed the target: "+evidence+". This has already happened; it is not an advance call or an official index reading."});
+  else if(Math.abs(gA)-Math.abs(gB)>=.0001-1e-12)output.push({type:"PROXY_APPROACH",at:now,text:"Developing caution · The 60-second proxy moved closer to the target: "+evidence+". Its gap narrowed by at least one display tick. The average can still move away again."});
+ }
+ return output;
+}
 function analystUpdate(now,guard){
  const pose=q=>q&&q.observed!==null?{price:q.value/SCALE,observedAt:q.observed,venue:q.source,pair:"XRP/USD"}:null;
  const active=pinned&&now<pinned.close&&now>=pinned.close-ROUND;
@@ -275,6 +300,15 @@ function analystUpdate(now,guard){
  const has=c=>a.warnings.some(w=>w.code===c);
  const observation=c=>a.observations.find(o=>o.code===c&&o.status==="observed")?.text;
  const priorStatus=guard?.messages??[];
+ const conflicting=a.warnings.filter(w=>["SPOT_PROXY_CONFLICT","VENUE_CONFLICT","PRESSURE_CONFLICT"].includes(w.code));
+ const codes=conflicting.map(w=>w.code).sort();
+ if(active&&codes.length>=2&&codes.some(c=>!priorConflicts.includes(c))){
+  conflictChange={type:"DEVELOPING_CONFLICT",at:now,text:"Developing caution · "+stamp(now)+": "+codes.length+" contradictions are now present. "+conflicting.map(w=>w.text).join(" ")+" Recheck source times and the benchmark before drawing a conclusion."};
+ }
+ if(!active||codes.length<2)conflictChange=null;
+ priorConflicts=active?codes:[];
+ const displayed=active?[...changes,...(conflictChange?[conflictChange]:[])].filter(x=>now>=x.at&&now-x.at<60000):[];
+ $("developmentEmpty").hidden=displayed.length!==0;
  const mismatch=priorStatus.find(v=>/Target mismatch/.test(v));
  const sameSource=priorStatus.find(v=>/same source label/.test(v));
  const manualStale=priorStatus.find(v=>/spot is stale|source timestamp unknown/.test(v));
@@ -307,6 +341,7 @@ function analystUpdate(now,guard){
  const meaningful=a.warnings.filter(x=>!["ROUND_TIME_UNAVAILABLE","TARGET_UNAVAILABLE","SPOT_UNAVAILABLE"].includes(x.code));
  const prioritized=priorStatus.filter(v=>/Target mismatch|Expired round|spot is stale|readings disagree|Near target|Spot equals target/i.test(v));
  const warnings=[...new Set([...prioritized,...meaningful.map(x=>x.text)])];
+ list("analystChanges",displayed.map(x=>x.text));
  list("analystWarnings",warnings.length?warnings:["No additional warning from the information supplied. This is not a settlement forecast."]);
  list("analystNotes",observations.map(x=>x.text));
  list("analystMissing",missing.map(x=>x.text));
@@ -314,7 +349,8 @@ function analystUpdate(now,guard){
  $("missingSummary").textContent=missing.length+" observations unavailable · why";
 
  const urgent=guard?.messages.find(t=>/Target mismatch|Expired round|outside this round|readings disagree|Near target|Spot equals target/.test(t))||
-  a.warnings.find(w=>/VENUE_CONFLICT|SPOT_PROXY_CONFLICT|PROXY_NEAR_TARGET|FAILED_BREAKOUT_WATCH|PRESSURE_CONFLICT|REVERSAL_WATCH/.test(w.code))?.text;
+  a.warnings.find(w=>/VENUE_CONFLICT|SPOT_PROXY_CONFLICT|PROXY_NEAR_TARGET|FAILED_BREAKOUT_WATCH|PRESSURE_CONFLICT|REVERSAL_WATCH/.test(w.code))?.text||
+  displayed.find(x=>x.type!=="PROXY_CROSS_EVENT")?.text;
  if(speechOptedIn&&pinned&&urgent&&urgent!==heard&&now-lastSpeech>=12000){heard=urgent;speak(urgent);}
 }
 const reportIds=["officialTarget","officialFinal","officialSource","officialRound","officialRule","officialPrecision"];
@@ -339,7 +375,7 @@ function update(now=Date.now()) {
   }
 }
 function clearRound() {
-  pinned=null;quotes={};history=[];advanced={};heard="";$("quoteResult").textContent="";
+  pinned=null;quotes={};history=[];advanced={};heard="";comparablePrior=null;changes=[];priorConflicts=[];conflictChange=null;$("quoteResult").textContent="";
   for(const id of ["primary","primarySource","primaryAge","comparison","comparisonSource","comparisonAge",...reportIds,...analystIds]){
     if($(id).type==="checkbox") $(id).checked=false; else $(id).value="";
   }
@@ -381,11 +417,17 @@ $("saveAdvanced").addEventListener("click",()=>{
  const now=Date.now();
  if(!pinned||now<pinned.close-ROUND||now>=pinned.close){advanced={};update(now);return;}
  advanced={
+  method:$("methodLabel").value.trim().toLowerCase(),comparable:$("methodComparable").checked,
   pressure:{buy:num("buy"),sell:num("sell"),samples:num("pressureSamples"),observedAt:observedAt("pressureAge",now),complete:$("pressureComplete").checked},
   rolling:{price:num("rolling"),seconds:$("rollingComplete").checked?60:0,samples:$("rollingComplete").checked?60:0,observedAt:observedAt("rollingAge",now)},
   range:{high:num("rangeHigh"),low:num("rangeLow"),broke:$("breakSide").value,observedAt:observedAt("rangeAge",now),
    reclaimed:$("rangeComplete").checked,evidence:$("rangeComplete").checked}
  };
+ const pressureFresh=advanced.pressure.observedAt!==null&&now-advanced.pressure.observedAt<=15000;
+ const rollingFresh=advanced.rolling.observedAt!==null&&now-advanced.rolling.observedAt<=5000;
+ const summary={...advanced,pressure:pressureFresh?advanced.pressure:null,rolling:rollingFresh?advanced.rolling:null};
+ changes=compareSnapshots(comparablePrior,summary,pinned.target/SCALE,now);
+ comparablePrior=summary;
  update(now);
 });
 for(const id of analystIds)$(id).addEventListener("input",()=>{advanced={};update();});

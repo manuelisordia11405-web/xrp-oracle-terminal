@@ -44,5 +44,21 @@ assert.match(read('analystWhy'),/latest trade is one moment/);
 assert.match(read('currentStory'),/above the entered target/);
 assert.match(read('analystMissingLead'),/disagree/);
 click('readStatus');assert.match(read('speechStatus'),/unavailable/);
+function snap(buy,sell,rolling) {
+ edit('methodLabel','Synthetic same venue and window');check('methodComparable');
+ edit('buy',buy);edit('sell',sell);edit('pressureSamples','20');edit('pressureAge','0');check('pressureComplete');
+ edit('rolling',rolling);edit('rollingAge','0');check('rollingComplete');
+ click('saveAdvanced');
+}
+snap('30','170','.78580');
+now+=3000;snap('90','110','.78561');
+let developing=elements.analystChanges.children.map(x=>x.textContent).join(' ');
+assert.match(developing,/Selling pressure weakened.*85%.*55%/);
+assert.match(developing,/moved closer to the target/);
+assert.match(developing,/UTC/);
+now+=1000;snap('95','105','.78541');
+assert.match(elements.analystChanges.children.map(x=>x.textContent).join(' '),/Observed event.*reached or crossed/);
+edit('ticker','KXXRP15M-26JAN012030-30');
+assert.equal(elements.analystChanges.children.length,0);
 assert.doesNotMatch(html,/<(?:script[^>]*\bsrc|link|iframe|img)\b|\b(?:fetch|WebSocket|localStorage)\s*\(/i);
 console.log('PASS: manual safeguards and rule-analyst fixture assertions through the actual HTML inline script and event handlers (DOM test double).');
