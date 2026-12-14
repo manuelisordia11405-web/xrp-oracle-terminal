@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'"><title>XRP Oracle Analyst | Manual research preview</title>
+<style>
+:root{color-scheme:dark;font:1rem system-ui;--ink:#f3edff;--dim:#d3c7e0;--panel:#1d162b;--edge:#675378;--notice:#ffda91}
+*{box-sizing:border-box}body{background:#100b18;color:var(--ink);margin:0}main{width:min(48rem,100%);padding:1rem;margin:auto}
+h1{font-size:1.55rem;margin-bottom:.4rem}h2{font-size:1.14rem;margin-top:0}p{line-height:1.45;color:var(--dim)}
+section{background:var(--panel);border:1px solid var(--edge);border-radius:.8rem;padding:1rem;margin-block:1rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.8rem}
+label{display:grid;gap:.3rem;color:var(--ink)}label.check{display:flex;gap:.6rem;align-items:baseline;margin:.65rem 0}
+input:not([type=checkbox]),select,button{font:inherit;padding:.55rem .6rem;min-height:2.75rem;border-radius:.4rem;border:1px solid #957ca8;background:#130e1e;color:var(--ink);min-width:0}
+button{background:#422762;margin-top:.75rem;cursor:pointer;font-weight:650}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #e7cbff;outline-offset:2px}ul{padding-left:1.3rem}li{margin-block:.45rem;line-height:1.4}.warn{color:var(--notice)}small{color:var(--dim)}
+</style></head><body><main>
+<h1>XRP Oracle Analyst</h1>
+<p>Manual inputs only. No live feeds, official verification, betting signal, or saved data. Optional speech uses a device voice when available. Trade prices are not settlement prices.</p>
+<section><h2>1. Pin the round</h2>
+<div class="grid">
+<label>Target (USD, up to four decimals)<input id="target" type="text" inputmode="decimal" autocomplete="off" placeholder="0.7855"></label>
+<label>15-minute round’s closing time<input id="close" type="datetime-local" step="60" required></label>
+<label>Exact market ticker (recommended)<input id="ticker" type="text" maxlength="32" inputmode="text" autocomplete="off" placeholder="KXXRP15M-…"></label><label>Time zone for closing time<select id="zone"><option value="az">Arizona (UTC−07:00, fixed)</option><option value="utc">UTC</option></select></label>
+</div>
+<button id="pin" type="button">Pin round</button>
+<p id="pinResult" role="status">No round pinned.</p>
+</section>
+<section><h2>2. Record observed trading prices</h2>
+<p>Label the venue and enter how many seconds old the source price is, if known. A fresh entry cannot verify an exchange timestamp. With unknown source time, the Analyst will not use that price as a fresh source observation. Reloading clears all entries.</p>
+<div class="grid">
+<label>Primary spot (USD)<input id="primary" type="text" inputmode="decimal" autocomplete="off"></label>
+<label>Primary source label<input id="primarySource" type="text" autocomplete="off" maxlength="80" placeholder="Name of chart or venue"></label>
+<label>Primary source age (seconds, optional)<input id="primaryAge" type="number" min="0" step="1" max="3600" placeholder="0 = just observed"></label>
+</div><button id="savePrimary" type="button">Record primary spot</button>
+<div class="grid" style="margin-top:.9rem">
+<label>Comparison spot (optional, USD)<input id="comparison" type="text" inputmode="decimal" autocomplete="off"></label>
+<label>Comparison source label<input id="comparisonSource" type="text" autocomplete="off" maxlength="80"></label>
+<label>Comparison source age (seconds, optional)<input id="comparisonAge" type="number" min="0" step="1" max="3600"></label>
+</div><button id="saveComparison" type="button">Record comparison spot</button>
+<p id="quoteResult" role="status"></p>
+</section>
+<section aria-labelledby="analystHeading">
+<h2 id="analystHeading">Rule-based analyst</h2>
+<p>Fresh prices recorded from the same named venue build a small local price history. Other observations below are optional. Enter only information you can use and verify yourself. The Analyst does not fetch it, predict settlement, or accept percentages as confidence.</p>
+<details><summary>Optional observations: pressure, average and range</summary>
+<p>Use numbers you actually observed. Leave the row blank if the measurement or time is unknown. Recording replaces the previous optional observations.</p>
+<div class="grid">
+<label>Buyer-initiated executed XRP<input id="buy" type="number" min="0" step="any"></label>
+<label>Seller-initiated executed XRP<input id="sell" type="number" min="0" step="any"></label>
+<label>Executed trades in this sample<input id="pressureSamples" type="number" min="0" step="1"></label>
+<label>Pressure sample age in seconds<input id="pressureAge" type="number" min="0" step="1"></label>
+<label>Manual 60-second proxy (USD)<input id="rolling" type="number" min="0" step="any"></label>
+<label>Proxy age in seconds<input id="rollingAge" type="number" min="0" step="1"></label>
+<label>Previous completed range low (USD)<input id="rangeLow" type="number" min="0" step="any"></label>
+<label>Previous completed range high (USD)<input id="rangeHigh" type="number" min="0" step="any"></label>
+<label>Observed break direction<select id="breakSide"><option value="">Not recorded</option><option value="above">Broke above</option><option value="below">Broke below</option></select></label>
+<label>Reclaim observation age in seconds<input id="rangeAge" type="number" min="0" step="1"></label>
+</div>
+<label class="check"><input type="checkbox" id="pressureComplete"> Full executed-trade sample, not resting book orders.</label>
+<label class="check"><input type="checkbox" id="rollingComplete"> Proxy covers 60 seconds with 60 observations; it is not official.</label>
+<label class="check"><input type="checkbox" id="rangeComplete"> Saw an actual break and a completed return inside the prior range.</label>
+<button id="saveAdvanced" type="button">Record observations</button>
+</details>
+<div class="grid" aria-label="Four Analyst questions">
+<div><h3>What’s happening now?</h3><p class="warn" id="analystHeadline" role="status"></p><p id="currentStory"></p></div>
+<div><h3>What might explain it?</h3><p id="analystWhy"></p></div>
+<div><h3>What warnings are developing?</h3><ul id="analystWarnings"></ul></div>
+<div><h3>What is missing or conflicting?</h3><p id="analystMissingLead"></p></div>
+</div><details><summary>Recorded observations</summary><ul id="analystNotes"></ul></details>
+<details id="missingDetail"><summary id="missingSummary">Missing indicator context</summary><ul id="analystMissing"></ul></details>
+<label class="check"><input id="voiceOpt" type="checkbox"> Speak new warnings (off by default)</label>
+<button id="readStatus" type="button">Read current status</button><p id="speechStatus" role="status">Uses a local device voice only, when available.</p>
+</section>
+
+<section><h2>3. Compare a manually reported settlement</h2>
+<p>Settlement inputs require four digits after the decimal and are never independently verified here. A display rounded to four decimals does not prove an exact tie.</p>
+<div class="grid">
+<label>Reported target for this round<input id="officialTarget" type="text" inputmode="decimal" autocomplete="off"></label>
+<label>Reported final settlement price<input id="officialFinal" type="text" inputmode="decimal" autocomplete="off"></label>
+<label>Source or contract record label<input id="officialSource" type="text" maxlength="80" autocomplete="off"></label>
+</div>
+<label class="check"><input id="officialRound" type="checkbox"> I checked this is the same exact round.</label>
+<label class="check"><input id="officialRule" type="checkbox"> The exact rule says YES at or above the target.</label>
+<label class="check"><input id="officialPrecision" type="checkbox"> These are exact rule inputs, not rounded display values.</label>
+</section>
+<section aria-labelledby="statusHeading"><h2 id="statusHeading">Safeguards</h2>
+<p id="reading" role="status" class="warn">NO CALL</p>
+<p id="ages">No spot entry times.</p>
+<ul id="warnings"></ul>
+<small>The $0.0001 warning band is one display tick, not a validated safety threshold. A price outside it can still cross or settle on the other side.</small>
+</section>
+</main><script>
+(function(g){
+'use strict';
+const positive = n => Number.isFinite(n) && n > 0;
+const timestamp = n => Number.isSafeInteger(n) && n > 0;
+const fresh = (o, now, max=15000) => o && timestamp(o.observedAt) && o.observedAt <= now && now-o.observedAt <= max;
+const sign = n => n===0 ? 0 : n < 0 ? -1 : 1;
+const direction = n => n > 0 ? 'rising' : n < 0 ? 'falling' : 'flat';
+const money = n => '$'+n.toFixed(6);
+const sameDisplayed = (a,b) => a.toFixed(4) === b.toFixed(4);
+function analyze(x = {}) {
+  x = x || {};
+  const warnings=[], observations=[];
+  const warn=(code,text)=>warnings.push({code,text});
+  const obs=(code,status,text)=>observations.push({code,status,text});
+  const now = x.now, close = x.closeAt, target = x.target;
+  const clockOk=timestamp(now), closeOk=timestamp(close);
+  if (!clockOk || !closeOk) warn('ROUND_TIME_UNAVAILABLE','Enter a valid closing time for this round.');
+  else if (close <= now) warn('ROUND_EXPIRED','This round is closed. The information below cannot verify settlement.');
+  else if (close-now > 900000) warn('ROUND_NOT_ACTIVE','This closing time is more than 15 minutes away. Verify the selected round.');
+  if (!positive(target)) warn('TARGET_UNAVAILABLE','Enter the target for this exact round. The Analyst cannot verify a manually entered target.');
+  const live=(o,age)=>clockOk && fresh(o,now,age);
+  const quote=o=>o && positive(o.price) && live(o);
+  const s=quote(x.spot)?x.spot:null;
+  if(!s) warn('SPOT_UNAVAILABLE','No fresh timestamped manual trading price. Update the snapshot; an old value is not live.');
+  else obs('SPOT','observed','Manual trading price: '+money(s.price)+'.');
+  if(s && positive(target)){
+    const delta=s.price-target;
+    obs('TARGET_DISTANCE','observed','Trading price is '+(delta===0?'at the entered target.':money(Math.abs(delta))+(delta>0?' above':' below')+' the entered target.'));
+    if(sameDisplayed(s.price,target)) warn('AT_TARGET','Trading price and target match at four decimals. A displayed tie does not establish the settlement.');
+    else if(Math.abs(delta)<=0.0001+1e-12) warn('NEAR_TARGET','Trading price is within $0.0001 of the target. This is a conservative display threshold, not a validated prediction cutoff.');
+  }
+  const r=x.rolling, avg=r && positive(r.price) && r.seconds===60 && r.samples===60 && live(r,5000) ? r:null;
+  if(avg){
+    obs('ROLLING','observed','Manual 60-second proxy: '+money(avg.price)+'. This is not the official settlement average.');
+    if(positive(target)){
+      const a=avg.price-target;
+      obs('PROXY_DISTANCE','observed','Proxy is '+(a===0?'at the entered target.':money(Math.abs(a))+(a>0?' above':' below')+' the entered target.'));
+      if(sameDisplayed(avg.price,target)) warn('PROXY_AT_TARGET','The rolling proxy matches the target at four decimals. Do not infer settlement from this displayed tie.');
+      else if(Math.abs(a)<=0.0001+1e-12) warn('PROXY_NEAR_TARGET','The rolling proxy is within $0.0001 of the target. This is not a validated cutoff.');
+      if(s && Math.abs(s.observedAt-avg.observedAt)<=5000 && sign(s.price-target)!==sign(a))
+        warn('SPOT_PROXY_CONFLICT','The trading price and rolling proxy disagree about which side of the target they are on.');
+    }
+  } else obs('ROLLING','unavailable','No fresh manual proxy with 60 one-second observations; a last trade cannot stand in for that average.');
+  const c=quote(x.comparison)?x.comparison:null;
+  const comparable=s && c && typeof s.venue==='string' && typeof c.venue==='string' && s.venue.trim() && c.venue.trim() && s.venue.trim().toLowerCase()!==c.venue.trim().toLowerCase() && Math.abs(s.observedAt-c.observedAt)<=5000 && s.pair==='XRP/USD' && c.pair==='XRP/USD';
+  if(comparable){
+    obs('VENUES','observed','Matched-time manual XRP/USD samples differ by '+money(Math.abs(s.price-c.price))+'.');
+    if(positive(target) && sign(s.price-target)!==sign(c.price-target))
+      warn('VENUE_CONFLICT','The two XRP/USD samples do not agree on the side of the entered target.');
+  } else obs('VENUES','unavailable','Two distinct named XRP/USD venues with fresh prices sampled within five seconds are required.');
+  const p=x.pressure;
+  let bias=null;
+  if(p && p.complete===true && live(p) && Number.isInteger(p.samples) && p.samples>=10 && Number.isFinite(p.buy) && p.buy>=0 && Number.isFinite(p.sell) && p.sell>=0 && positive(p.buy+p.sell)){
+    const buyerShare=p.buy/(p.buy+p.sell);
+    bias=buyerShare>=.6?1:buyerShare<=.4?-1:0;
+    obs('PRESSURE','observed','Manual executed-trade sample: '+p.samples+' trades; '+Math.round(100*buyerShare)+'% buyer-initiated volume. '+(bias===0?'Mixed under the 60% dominance rule.':(bias>0?'Buying':'Selling')+' dominates this sample.')+' This is not a confidence percentage.');
+  } else obs('PRESSURE','unavailable','A fresh, complete sample of at least ten executed trades with buy and sell volumes is needed; order-book quotes are not trade pressure.');
+  const h=Array.isArray(x.history)?x.history:[];
+  const samples=h.slice(-3);
+  let trend=null;
+  if(samples.length===3 && samples.every((o,i)=>o && positive(o.price) && live(o,60000) && (!i || o.observedAt>samples[i-1].observedAt)) && live(samples[2]) && samples[2].observedAt-samples[0].observedAt>=1000){
+    const [a,b,c]=samples;
+    const first=sign(b.price-a.price), second=sign(c.price-b.price);
+    trend=sign(c.price-a.price);
+    obs('MOMENTUM','observed','Manual sample prices: '+direction(first)+' then '+direction(second)+'.');
+    const velocity=(c.price-a.price)*1000/(c.observedAt-a.observedAt);
+    obs('VELOCITY','observed',direction(trend)+' at '+money(Math.abs(velocity))+' per second over those samples.');
+    if(first && second && first!==second) warn('REVERSAL_WATCH','The latest sampled move changed direction. This could be a pullback, not a confirmed reversal.');
+  } else {
+    obs('MOMENTUM','unavailable','Three fresh, ordered manual price samples are required.');
+    obs('VELOCITY','unavailable','Insufficient timestamped price history.');
+  }
+  if(bias && trend && bias!==trend && live(p,15000) && Math.abs(p.observedAt-samples[2].observedAt)<=5000)
+    warn('PRESSURE_CONFLICT','Executed-trade pressure and sampled price momentum point in opposite directions. Neither is a forecast.');
+  const f=x.range;
+  if(f && live(f) && f.evidence===true && f.reclaimed===true && positive(f.low) && positive(f.high) && f.low<f.high && (f.broke==='above'||f.broke==='below') && s && s.price>f.low && s.price<f.high && Math.abs(s.observedAt-f.observedAt)<=5000)
+    warn('FAILED_BREAKOUT_WATCH','Manual evidence shows a break '+f.broke+' the prior range, then a return inside. Watch only; this does not confirm a reversal.');
+  else obs('BREAKOUT','unavailable','A prior completed range, fresh break/reclaim evidence and a matched-time price strictly back inside are required.');
+  return {headline:warnings.length?'NO CALL · '+warnings[0].text:'No settlement call. Observations only.', warnings,observations};
+}
+g.XRPAnalyst=Object.freeze({analyze});
+})(typeof globalThis==='object'?globalThis:window);
+
+"use strict";
+const SCALE=1e8,TICK=10000,TTL=60000,ROUND=900000;
+function price(raw, precision=8, exact=false) {
+  const s=raw.trim(), m=/^(\d{0,4})(?:\.(\d{1,8}))?$/.exec(s);
+  if (!m || (!m[1] && !m[2]) || (m[2]?.length ?? 0)>precision ||
+      (exact && m[2]?.length!==precision)) return null;
+  const n=Number(m[1])*SCALE+Number((m[2]||"").padEnd(8,"0"));
+  return n>0?n:null;
+}
+const fmt=n=>"$"+(n/SCALE).toFixed(8).replace(/(\.\d{4}\d*?)0+$/,"$1");
+const side=(n,t)=>n===t?"at target":n>t?"above target":"below target";
+function parseClose(raw, zone) {
+  const m=/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)$/.exec(raw);
+  if (!m || !["az","utc"].includes(zone) || +m[1]<2000 || +m[5]%15!==0) return null;
+  const [y,mo,d,h,min]=m.slice(1).map(Number);
+  const utc=Date.UTC(y,mo-1,d,h,min);
+  if (new Date(utc).toISOString().slice(0,16)!==raw) return null;
+  return utc+(zone==="az"?7*3600000:0);
+}
+function expectedTicker(ms) {
+ const value=Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",year:"2-digit",month:"short",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(ms)).map(p=>[p.type,p.value]));
+ return "KXXRP15M-"+value.year+value.month.toUpperCase()+value.day+value.hour+value.minute+"-"+value.minute;
+}
+function evaluate(round, quotes, official, now) {
+  const messages=[];
+  if (!round) return { reading:"NO CALL • No round pinned.", messages };
+  const {target,close}=round, expired=now>=close, early=now<close-ROUND;
+  const valid=q=>q && q.at>=close-ROUND && q.at<close && now>=q.at && now-q.at<TTL && (q.observed===null || now-q.observed<TTL);
+  const p=quotes.primary,c=quotes.comparison, pValid=valid(p),cValid=valid(c);
+  const idMatched=!!round.ticker && round.ticker===expectedTicker(close);
+  const confirmed=idMatched && official.sameRound && !!official.source;
+  const mismatch=confirmed && official.target!==null && official.target!==target;
+  const conflict=pValid && cValid && side(p.value,target)!==side(c.value,target);
+  const near=pValid && Math.abs(p.value-target)<=TICK || cValid && Math.abs(c.value-target)<=TICK;
+  const duplicate=p && c && p.source.toLowerCase()===c.source.toLowerCase();
+  const dispersed=pValid&&cValid&&Math.abs(p.value-c.value)>TICK;
+  if (expired) messages.push("Expired round. No current price-side reading for this round.");
+  if (early) messages.push("This round has not started.");
+  if(!round.ticker) messages.push("Exact ticker missing. Round identity and any settlement interpretation stay unverified.");
+  if (!confirmed || official.target===null) messages.push("Target manually entered and not verified. Check the exact round before relying on it.");
+  if (mismatch) messages.push("Target mismatch: the target you pinned differs from the reported target for this round.");
+  if (!p) messages.push("Missing primary spot. Enter a new observation during the pinned round.");
+  if (p && !pValid) messages.push("Primary spot is stale or outside this round.");
+  if(pValid&&p.observed===null)messages.push("Spot source timestamp unknown; entry time alone does not make this a fresh feed.");
+  if (c && !cValid) messages.push("Comparison spot is stale or outside this round.");
+  if (duplicate) messages.push("Both prices have the same source label. They are not independent confirmation.");
+  if (conflict) messages.push("Spot readings disagree on which side of the target XRP is on.");
+  else if (dispersed)
+    messages.push("Spot prices differ by more than one display tick even though both are on the same side.");
+  if (near) messages.push("Near target: at least one recently entered spot is within $0.0001 (one display tick). The settlement side is uncertain.");
+  if (pValid && p.value===target || cValid && c.value===target)
+    messages.push("Spot equals target. That is not an official settlement tie.");
+  for (const [label,q] of [["Primary spot",p],["Comparison spot",c]]) if(q)
+    messages.push(label+" (manual; "+q.source+"): "+fmt(q.value)+", "+fmt(Math.abs(q.value-target))+" "+side(q.value,target)+", entered "+new Date(q.at).toISOString()+".");
+  if (official.final!==null && (!expired || !confirmed || official.target===null || mismatch))
+    messages.push("Reported final not interpreted: use a closed, matching round, a matching target and a source label.");
+  if (expired && confirmed && official.target!==null && official.final!==null && !mismatch) {
+    messages.push("Reported settlement (manual; "+official.source+"): "+fmt(official.final)+". Not independently verified.");
+    if (Math.abs(official.final-target)<=TICK) messages.push("Reported settlement is within one display tick of the target.");
+    if (p && side(p.value,target)!==side(official.final,target))
+      messages.push("Earlier primary spot and reported settlement differ relative to the target. Gap: "+fmt(Math.abs(p.value-official.final))+".");
+    if (official.final===target) messages.push(official.rule && official.exact
+      ? "Reported exact tie: YES under the stated at-or-above rule."
+      : "Reported values look tied, but equality cannot be scored without exact inputs and confirmed rule wording.");
+  }
+  const reading=expired || early || !pValid || c && !cValid || near || mismatch || conflict || dispersed
+    ? "NO CALL • No reliable settlement inference."
+    : "Recently entered primary spot: "+side(p.value,target)+". This is not a settlement forecast.";
+  return {reading,messages};
+}
+// Browser entry point.
+const $=id=>document.getElementById(id);
+let pinned=null,quotes={},history=[],advanced={},heard="",lastSpeech=0;
+let speechOptedIn=false;
+const analystIds=["buy","sell","pressureSamples","pressureAge","rolling","rollingAge","rangeLow","rangeHigh","breakSide","rangeAge","pressureComplete","rollingComplete","rangeComplete"];
+function observedAt(id,now) {
+ const s=$(id).value.trim();
+ if(!/^\d{1,4}$/.test(s)||Number(s)>3600)return null;
+ return now-Number(s)*1000;
+}
+function num(id) {
+ const x=$(id).value.trim();return x===""?NaN:Number(x);
+}
+function speak(text,force=false){
+ if(typeof window==='undefined'||!window.speechSynthesis||typeof SpeechSynthesisUtterance!=="function"){
+  $("speechStatus").textContent="Local speech is unavailable. The same warnings stay on screen.";return;
+ }
+ const voice=window.speechSynthesis.getVoices().find(v=>v.localService===true&&/^en(?:-|$)/i.test(v.lang))||
+  window.speechSynthesis.getVoices().find(v=>v.localService===true);
+ if(!voice){$("speechStatus").textContent="No local device voice available. On-screen warnings still work.";return;}
+ if(!force&&Date.now()-lastSpeech<12000)return;
+ const u=new SpeechSynthesisUtterance(text);u.voice=voice;u.rate=.96;
+ window.speechSynthesis.cancel();window.speechSynthesis.speak(u);lastSpeech=Date.now();
+ $("speechStatus").textContent="Spoken with a local device voice.";
+}
+function analystUpdate(now,guard){
+ const pose=q=>q&&q.observed!==null?{price:q.value/SCALE,observedAt:q.observed,venue:q.source,pair:"XRP/USD"}:null;
+ const active=pinned&&now<pinned.close&&now>=pinned.close-ROUND;
+ const a=XRPAnalyst.analyze({now,closeAt:pinned?.close,target:pinned?.target/SCALE,
+  spot:active?pose(quotes.primary):null,comparison:active?pose(quotes.comparison):null,
+  history:active?history:[],...(active?advanced:{})});
+ const core=guard?.reading.startsWith("NO CALL")?guard.reading:a.headline;
+ const has=c=>a.warnings.some(w=>w.code===c);
+ const observation=c=>a.observations.find(o=>o.code===c&&o.status==="observed")?.text;
+ const priorStatus=guard?.messages??[];
+ const mismatch=priorStatus.find(v=>/Target mismatch/.test(v));
+ const sameSource=priorStatus.find(v=>/same source label/.test(v));
+ const manualStale=priorStatus.find(v=>/spot is stale|source timestamp unknown/.test(v));
+ const spot=observation("TARGET_DISTANCE"), proxy=observation("PROXY_DISTANCE");
+ const pressure=observation("PRESSURE"), momentum=observation("MOMENTUM");
+ const current= !pinned?"Choose a contract, target and exact closing time.":
+  !active?(has("ROUND_EXPIRED")?"The pinned round has closed. Later spot prices do not change it.":"The pinned round has not opened."):
+  [spot,proxy].filter(Boolean).length?[spot,proxy].filter(Boolean).join(" "):
+  pressure??"No fresh, timestamped spot or rolling estimate was supplied.";
+ let why="There is not enough evidence to connect a price move with its cause.";
+ if(has("SPOT_PROXY_CONFLICT"))why="The latest trade is one moment; the entered 60-second estimate includes earlier prices. A late move can switch the spot side while the earlier samples keep the average on its original side. Neither gives the official index.";
+ else if(has("VENUE_CONFLICT")||priorStatus.some(v=>/Spot readings disagree/.test(v)))why="The entered venues are trading on different sides of the strike. Their quotes can differ, and neither is a substitute for the contract’s settlement source.";
+ else if(has("PRESSURE_CONFLICT"))why="The executed-trade mix and recent price samples point in opposite directions. Orders can absorb aggressive trades, but these manual inputs do not establish why the price moved.";
+ else if(has("FAILED_BREAKOUT_WATCH"))why="The entered price returned inside a completed prior range after a reported break. That describes a failed move beyond a level, not proof of a future reversal or a settlement direction.";
+ else if(has("REVERSAL_WATCH"))why="The last short move changed direction compared with the preceding one. Three observations cannot tell whether it is a sustained reversal or a brief pullback.";
+ else if(has("AT_TARGET")||has("NEAR_TARGET")||has("PROXY_NEAR_TARGET")||priorStatus.some(v=>/Near target/.test(v)))why="The margin is small enough that a small price move, rounding or a different benchmark can change the comparison. The one-tick caution is not a validated accuracy threshold.";
+ else if(momentum&&pressure&&active)why="Executed trades and the sampled price path describe different parts of the same period. They can add context together, but they do not identify the cause or the final settlement.";
+ const missing=a.observations.filter(x=>x.status==="unavailable");
+ const missingLead=mismatch??sameSource??manualStale??a.warnings.find(x=>/CONFLICT/.test(x.code))?.text??
+  (missing.length?missing[0].text:"No missing indicator was flagged for these inputs. The official benchmark remains unavailable.");
+ if($("currentStory").textContent!==current)$("currentStory").textContent=current;
+ if($("analystWhy").textContent!==why)$("analystWhy").textContent=why;
+ if($("analystMissingLead").textContent!==missingLead)$("analystMissingLead").textContent=missingLead;
+ $("analystHeadline").textContent=core;
+ function list(id,msgs) {
+  const el=$(id),key=JSON.stringify(msgs);
+  if(el.dataset.key!==key){el.dataset.key=key;el.replaceChildren(...msgs.map(t=>{const li=document.createElement("li");li.textContent=t;return li;}));}
+ }
+ const observations=a.observations.filter(x=>x.status!=="unavailable");
+ const meaningful=a.warnings.filter(x=>!["ROUND_TIME_UNAVAILABLE","TARGET_UNAVAILABLE","SPOT_UNAVAILABLE"].includes(x.code));
+ const prioritized=priorStatus.filter(v=>/Target mismatch|Expired round|spot is stale|readings disagree|Near target|Spot equals target/i.test(v));
+ const warnings=[...new Set([...prioritized,...meaningful.map(x=>x.text)])];
+ list("analystWarnings",warnings.length?warnings:["No additional warning from the information supplied. This is not a settlement forecast."]);
+ list("analystNotes",observations.map(x=>x.text));
+ list("analystMissing",missing.map(x=>x.text));
+ $("missingDetail").hidden=!missing.length;
+ $("missingSummary").textContent=missing.length+" observations unavailable · why";
+
+ const urgent=guard?.messages.find(t=>/Target mismatch|Expired round|outside this round|readings disagree|Near target|Spot equals target/.test(t))||
+  a.warnings.find(w=>/VENUE_CONFLICT|SPOT_PROXY_CONFLICT|PROXY_NEAR_TARGET|FAILED_BREAKOUT_WATCH|PRESSURE_CONFLICT|REVERSAL_WATCH/.test(w.code))?.text;
+ if(speechOptedIn&&pinned&&urgent&&urgent!==heard&&now-lastSpeech>=12000){heard=urgent;speak(urgent);}
+}
+const reportIds=["officialTarget","officialFinal","officialSource","officialRound","officialRule","officialPrecision"];
+function readOfficial() {
+  return {target:price($("officialTarget").value,4,true), final:price($("officialFinal").value,4,true),
+    source:$("officialSource").value.trim(),sameRound:$("officialRound").checked,
+    rule:$("officialRule").checked,exact:$("officialPrecision").checked};
+}
+function update(now=Date.now()) {
+  const view=evaluate(pinned,quotes,readOfficial(),now);
+  const ages=Object.entries(quotes).map(([name,q])=>(name==="primary"?"Primary":"Comparison")+
+    ": "+Math.max(0,Math.floor((now-q.at)/1000))+"s since entry").join(" • ")||"No spot entry times.";
+  if ($("ages").textContent!==ages) $("ages").textContent=ages;
+  if ($("reading").textContent!==view.reading) $("reading").textContent=view.reading;
+  analystUpdate(now,view);
+  const key=JSON.stringify(view.messages);
+  if ($("warnings").dataset.key!==key) {
+    $("warnings").dataset.key=key;
+    $("warnings").replaceChildren(...view.messages.map(message=>{
+      const li=document.createElement("li");li.textContent=message;return li;
+    }));
+  }
+}
+function clearRound() {
+  pinned=null;quotes={};history=[];advanced={};heard="";$("quoteResult").textContent="";
+  for(const id of ["primary","primarySource","primaryAge","comparison","comparisonSource","comparisonAge",...reportIds,...analystIds]){
+    if($(id).type==="checkbox") $(id).checked=false; else $(id).value="";
+  }
+}
+for(const id of ["target","close","ticker","zone"]) $(id).addEventListener("input",()=>{
+  if(pinned){clearRound();$("pinResult").textContent="Round details changed. Old prices and reports cleared; pin again.";update();}
+});
+$("pin").addEventListener("click",()=>{
+  const target=price($("target").value,4), close=parseClose($("close").value,$("zone").value);
+  if(target===null || close===null){$("pinResult").textContent="Use a positive USD target and a valid quarter-hour closing time.";return;}
+  const ticker=$("ticker").value.trim().toUpperCase();
+  if(ticker&&ticker!==expectedTicker(close)){
+    clearRound();$("pinResult").textContent="Ticker and closing time do not match. Check the exact Kalshi XRP 15-minute round and selected time zone.";update();return;
+  }
+  clearRound();pinned={target,close,ticker};
+  $("pinResult").textContent="Pinned "+fmt(target)+", closes "+new Date(close).toISOString()+". Check against the exact contract.";
+  update();
+});
+function record(which){
+  const now=Date.now(),value=price($(which).value),source=$(which+"Source").value.trim();
+  if(!pinned || now<pinned.close-ROUND || now>=pinned.close) {
+    $("quoteResult").textContent="Pin an active round before recording prices.";update(now);return;
+  }
+  if(value===null || !source) {$("quoteResult").textContent="Enter a positive USD price and source label.";return;}
+  const ageInput=$(which+"Age").value.trim(), observed=observedAt(which+"Age",now);
+  if(ageInput&&observed===null){$("quoteResult").textContent="Enter a whole-number source age, or leave it blank if unknown.";return;}
+  if(which==="primary" && quotes.primary && quotes.primary.source.toLowerCase()!==source.toLowerCase())history=[];
+  quotes[which]={value,source,at:now,observed};
+  if(which==="primary" && observed!==null && observed>=pinned.close-ROUND && observed<pinned.close && now-observed<60000) {
+    if(history.length && observed<=history.at(-1).observedAt)history=[];
+    history=[...history,{price:value/SCALE,observedAt:observed}].slice(-3);
+  }
+  $("quoteResult").textContent="Recorded "+which+" spot at "+new Date(now).toISOString()+".";update(now);
+}
+$("savePrimary").addEventListener("click",()=>record("primary"));
+$("saveComparison").addEventListener("click",()=>record("comparison"));
+for(const id of reportIds)$(id).addEventListener("input",()=>update());
+$("saveAdvanced").addEventListener("click",()=>{
+ const now=Date.now();
+ if(!pinned||now<pinned.close-ROUND||now>=pinned.close){advanced={};update(now);return;}
+ advanced={
+  pressure:{buy:num("buy"),sell:num("sell"),samples:num("pressureSamples"),observedAt:observedAt("pressureAge",now),complete:$("pressureComplete").checked},
+  rolling:{price:num("rolling"),seconds:$("rollingComplete").checked?60:0,samples:$("rollingComplete").checked?60:0,observedAt:observedAt("rollingAge",now)},
+  range:{high:num("rangeHigh"),low:num("rangeLow"),broke:$("breakSide").value,observedAt:observedAt("rangeAge",now),
+   reclaimed:$("rangeComplete").checked,evidence:$("rangeComplete").checked}
+ };
+ update(now);
+});
+for(const id of analystIds)$(id).addEventListener("input",()=>{advanced={};update();});
+$("voiceOpt").addEventListener("input",()=>{
+ speechOptedIn=$("voiceOpt").checked;
+ if(!speechOptedIn&&typeof window!=="undefined"&&window.speechSynthesis)window.speechSynthesis.cancel();
+ if(speechOptedIn)speak("Spoken warnings on. "+$("analystHeadline").textContent,true);
+ else $("speechStatus").textContent="Spoken warnings off.";
+});
+$("readStatus").addEventListener("click",()=>speak($("analystHeadline").textContent,true));
+
+setInterval(()=>update(),1000);document.addEventListener("visibilitychange",()=>update());update();
+</script></body></html>
